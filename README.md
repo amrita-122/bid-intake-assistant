@@ -7,6 +7,34 @@ citations.
 
 Built as a prototype for the *AI & Automation Developer* role (Estimating & Sales backlog).
 
+![Overview of a real public tender: City of Winnipeg Tender 329-2025](docs/overview.png)
+
+## Tested on a real tender
+
+The screenshots come from a public **City of Winnipeg tender (No. 329-2025, Midtown Bridge
+Maintenance Repairs)**, an 86-page bid package with structural steel supply, erection and
+coatings sections. The output was checked by hand against the PDF:
+
+- **73/73 source quotes verified** against the document text.
+- **Steel quantity read from an image.** The 12,428.98 kg bill of material on page 54 is a
+  table image with no text layer. The app read it and broke it down correctly (≈8.5 t bracing,
+  3.6 t cover plates, 0.3 t bearing plates).
+- **Errors in the tender itself were caught.** Lead content ppm values are swapped
+  (0.085% wt is 850 ppm, not 3,300), and the field-welding clause points to clause E10.13.2,
+  which doesn't exist.
+- **Sensible bid-fit judgment.** It scored the job 2/5 for a steel fabricator: only about 12 t of
+  steel inside a prime contract with jacking, river platforms, lead abatement and traffic control.
+
+![Conflicts and inconsistencies flagged in the tender](docs/conflicts.png)
+
+The Excel export gives estimators a tracker they can keep working in:
+
+![Excel tracker summary sheet](docs/excel-summary.png)
+
+> The ✓ check confirms that each quote really appears in the source. It does not prove that the
+> conclusion drawn from the quote is correct, so a person still reviews the output before it is
+> used for pricing.
+
 ## What it does
 
 | Step | What happens |
