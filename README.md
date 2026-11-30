@@ -25,11 +25,24 @@ coatings sections. The output was checked by hand against the PDF:
 - **Sensible bid-fit judgment.** It scored the job 2/5 for a steel fabricator: only about 12 t of
   steel inside a prime contract with jacking, river platforms, lead abatement and traffic control.
 
+Hovering a ✓ shows the exact quote the fact was taken from, so an estimator can check it in
+seconds instead of searching 86 pages:
+
+![Hovering a source shows the verified quote](docs/quote-check.png)
+
 ![Conflicts and inconsistencies flagged in the tender](docs/conflicts.png)
 
-The Excel export gives estimators a tracker they can keep working in:
+On the fictional sample package, the app compares the tender with the GC's follow-up email
+and flags that Addendum 1 moved the closing date:
+
+![Addendum email moves the closing date](docs/sample-addendum-conflict.png)
+
+The Excel export gives estimators a tracker they can keep working in. It has a summary sheet,
+and a requirements checklist with source pages, the verification result and a status column:
 
 ![Excel tracker summary sheet](docs/excel-summary.png)
+
+![Excel requirements checklist with verification and status](docs/excel-requirements.png)
 
 > The ✓ check confirms that each quote really appears in the source. It does not prove that the
 > conclusion drawn from the quote is correct, so a person still reviews the output before it is
