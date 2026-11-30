@@ -1,0 +1,55 @@
+{
+  "project_name": "Harbourview Transit Maintenance Facility - Phase 2 Expansion",
+  "project_number": "HTMF-2027-014",
+  "owner": "Lakeshore Regional Transit Authority",
+  "issuer": "Brightline Constructors Inc.",
+  "location": "1200 Harbour Road, Port Dalhousie, Ontario",
+  "project_type": "Transit bus maintenance bay and administration addition",
+  "solicitation_type": "Invitation to Tender (stipulated price)",
+  "executive_summary": "[OFFLINE FIXTURE - hand-written, not model output] Brightline Constructors is tendering ~640 t of structural steel, joists, deck and misc metals for a transit maintenance facility expansion with a 20 t crane runway. Closing moved to Jan 28, 2027 by Addendum 1. Fabricator-retained connection design, AESS Cat 3, galvanizing and $3,500/day LDs on a fixed July 16 steel milestone are the main risks.",
+  "submission_method": "Bids&Tenders portal",
+  "bid_validity": "60 days after tender closing",
+  "estimated_steel_tonnage": "approx. 640 tonnes (for information only)",
+  "contacts": [
+    {"name": "Dana Whitfield", "role": "Senior Estimator", "organization": "Brightline Constructors Inc.", "email": "dana.whitfield@example.com", "phone": "905-555-0142"}
+  ],
+  "key_dates": [
+    {"label": "Mandatory site meeting", "category": "site_visit", "date": "2027-01-05", "time": "10:00", "timezone": "local", "mandatory": true, "notes": "At site trailer; non-attendees rejected.",
+     "source": {"document": "ITT-Harbourview-Transit-Facility.pdf", "page": 1, "quote": "A mandatory site meeting will be held on Tuesday, January 5, 2027 at 10:00 AM at the site trailer."}},
+    {"label": "Questions deadline", "category": "questions_deadline", "date": "2027-01-12", "time": "16:00", "timezone": "local", "mandatory": true, "notes": "Written questions to GC estimator.",
+     "source": {"document": "ITT-Harbourview-Transit-Facility.pdf", "page": 1, "quote": "no later than January 12, 2027 at 4:00 PM"}},
+    {"label": "Tender closing (per Addendum 1)", "category": "bid_due", "date": "2027-01-28", "time": "14:00", "timezone": "local", "mandatory": true, "notes": "Extended from Jan 21 by Addendum 1.",
+     "source": {"document": "GC-email-addendum-1.eml", "page": null, "quote": "Tender closing is extended to Thursday, January 28, 2027 at 2:00 PM."}},
+    {"label": "Steel erection milestone", "category": "steel_delivery", "date": "2027-07-16", "time": null, "timezone": null, "mandatory": true, "notes": "LDs apply.",
+     "source": {"document": "ITT-Harbourview-Transit-Facility.pdf", "page": 2, "quote": "shall be erected and plumbed by July 16, 2027"}}
+  ],
+  "scope_items": [
+    {"item": "Structural steel framing, bracing and crane runway steel", "category": "structural_steel", "status": "included", "spec_section": "05 12 00", "quantity": "~640 t", "notes": "",
+     "source": {"document": "ITT-Harbourview-Transit-Facility.pdf", "page": 4, "quote": "Structural steel framing, bracing, and crane runway steel as described in Section 05 12 00."}},
+    {"item": "Connection design by fabricator's P.Eng.", "category": "connection_design", "status": "included", "spec_section": "05 12 00", "quantity": null, "notes": "Delegated design.",
+     "source": {"document": "ITT-Harbourview-Transit-Facility.pdf", "page": 3, "quote": "Connection design shall be performed by a Professional Engineer licensed in the Province of Ontario retained by the steel fabricator."}},
+    {"item": "Spray-applied fireproofing", "category": "coatings", "status": "excluded", "spec_section": "07 81 00", "quantity": null, "notes": "Primer must be compatible.",
+     "source": {"document": "ITT-Harbourview-Transit-Facility.pdf", "page": 4, "quote": "Spray-applied fireproofing (Section 07 81 00)."}}
+  ],
+  "requirements": [
+    {"requirement": "10% bid bond; agreement to bond 50% performance and 50% L&M", "category": "bonding", "mandatory": true,
+     "source": {"document": "ITT-Harbourview-Transit-Facility.pdf", "page": 2, "quote": "a bid bond in the amount of 10% of the tender price"}},
+    {"requirement": "Fabricator CWB certified to CSA W47.1 Div 1 or 2", "category": "certification", "mandatory": true,
+     "source": {"document": "ITT-Harbourview-Transit-Facility.pdf", "page": 2, "quote": "certified by the Canadian Welding Bureau to CSA W47.1 Division 1 or Division 2"}}
+  ],
+  "risks": [
+    {"title": "Liquidated damages on steel milestone", "description": "$3,500/day LDs flowed down for the July 16 erection milestone.", "severity": "high", "recommendation": "Confirm mill lead times and shop capacity before bidding.",
+     "source": {"document": "ITT-Harbourview-Transit-Facility.pdf", "page": 2, "quote": "Liquidated damages of $3,500 per calendar day will be assessed"}}
+  ],
+  "conflicts": [
+    {"topic": "Tender closing date", "details": "ITT says January 21, 2027; GC email (Addendum 1) says January 28, 2027.", "likely_current": "January 28, 2027 - Addendum 1 is later and supersedes the ITT.",
+     "sources": [
+       {"document": "ITT-Harbourview-Transit-Facility.pdf", "page": 1, "quote": "no later than 2:00 PM local time on Thursday, January 21, 2027"},
+       {"document": "GC-email-addendum-1.eml", "page": null, "quote": "Tender closing is extended to Thursday, January 28, 2027 at 2:00 PM."}
+     ]}
+  ],
+  "clarification_questions": [
+    {"question": "Please confirm the bridge crane rail size and clip type for the runway, as S-301 to S-310 were not in the original package.", "reason": "Crane runway details issued by addendum."}
+  ],
+  "bid_fit": {"score": 4, "rationale": "Core structural steel scope with crane runway, typical for a CWB Div 1/2 fabricator-erector.", "positives": ["Large tonnage", "Clear inclusions/exclusions"], "concerns": ["Tight milestone with LDs", "AESS Cat 3"]}
+}

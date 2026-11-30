@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bid Intake Assistant</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">▦</span> Bid Intake Assistant</div>
+  <div id="status" class="muted small"></div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <section class="panel">
+      <h2>New bid package</h2>
+      <label id="drop" class="drop">
+        <input id="files" type="file" multiple accept=".pdf,.eml,.txt">
+        <strong>Drop PDFs or .eml files</strong>
+        <span class="muted small">ITT, specs, drawings, addenda, GC emails</span>
+      </label>
+      <ul id="filelist" class="filelist"></ul>
+      <textarea id="email" rows="6" placeholder="…or paste the bid request email here"></textarea>
+      <button id="run" class="btn primary">Process package</button>
+      <button id="sample" class="btn ghost">Try the sample package</button>
+      <p id="err" class="error" hidden></p>
+    </section>
+    <section class="panel">
+      <h2>Bid log</h2>
+      <ul id="history" class="history"><li class="muted small">No bids yet.</li></ul>
+    </section>
+  </aside>
+
+  <main id="main">
+    <div id="empty" class="empty">
+      <h1>From bid request to bid-ready in minutes</h1>
+      <p>Upload a tender package and email. Claude reads every page (including drawings), pulls out
+        dates, scope, requirements, risks and conflicts, then <b>every fact is checked against the source text</b>
+        before it reaches you.</p>
+      <ol class="steps">
+        <li><b>Read</b> PDFs, emails and addenda together</li>
+        <li><b>Extract</b> into a fixed schema with page-level quotes</li>
+        <li><b>Verify</b> each quote against the document</li>
+        <li><b>Export</b> an Excel tracker and Outlook calendar</li>
+        <li><b>Ask</b> follow-up questions with cited answers</li>
+      </ol>
+    </div>
+
+    <div id="working" class="empty" hidden>
+      <div class="spinner"></div>
+      <h2>Reading the bid package…</h2>
+      <p class="muted">Large packages can take a minute or two. <span id="elapsed"></span></p>
+    </div>
+
+    <div id="result" hidden></div>
+  </main>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

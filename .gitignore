@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+out/
+.pytest_cache/
+.env
+real-tenders/

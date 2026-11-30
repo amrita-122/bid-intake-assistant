@@ -1,0 +1,28 @@
+[project]
+name = "bid-intake"
+version = "0.1.0"
+description = "Turn bid packages into verified intake summaries, Excel trackers and calendars"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.14.0",
+    "fastapi>=0.165.0",
+    "openpyxl>=3.1.5",
+    "pydantic>=2.14.4",
+    "pypdf>=7.2.0",
+    "python-multipart>=0.0.34",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[project.scripts]
+bid-intake = "bid_intake:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "reportlab>=5.1.2",
+]
