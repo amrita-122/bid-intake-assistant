@@ -7,6 +7,11 @@ citations.
 
 Built as a prototype for the *AI & Automation Developer* role (Estimating & Sales backlog).
 
+**Walkthrough: [https://bid-intake-assistant.vercel.app](https://bid-intake-assistant.vercel.app)**. A scroll-through of one real run on the
+fictional sample package, from the GC's email to the Bid/No-bid card in Teams. It runs entirely in the
+browser: the 59 source quotes are re-checked live with a JavaScript port of `verify.py`, and you can
+edit any quote to watch the check fail. No backend, no API key.
+
 ![Overview of a real public tender: City of Winnipeg Tender 329-2025](docs/overview.png)
 
 ## Tested on a real tender
