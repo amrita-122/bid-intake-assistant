@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import flow, store
+from . import addenda, flow, profiles, store
 from .calendar_export import build_ics
 from .documents import DocumentError, SourceDoc, check_package, load_text, load_upload
 from .excel_export import build_workbook
@@ -59,26 +59,86 @@ async def ui_password(request: Request, call_next):
     return await call_next(request)
 
 
-def _run(docs: list[SourceDoc]) -> dict:
-    """Extract, verify, scan and save one package. Shared by the web UI and the Power Automate flow."""
+# Offline fixtures per profile: (full package incl. addendum, original package only).
+FIXTURES = {
+    "steel": (OFFLINE_FIXTURE, OFFLINE_FIXTURE.with_name("steel_original_summary.json")),
+    "it_rfp": (OFFLINE_FIXTURE.with_name("it_rfp_summary.json"), OFFLINE_FIXTURE.with_name("it_rfp_original_summary.json")),
+}
+
+
+def _offline_extract(docs: list[SourceDoc], prof) -> ExtractionResult:
+    """UI development without an API key: hand-written fixtures, clearly flagged.
+
+    A package with an email that mentions an addendum (the samples' addendum) gets the full
+    fixture; anything else gets the "original" one, so the addendum flow can be shown offline.
+    """
+    full, original = FIXTURES.get(prof.key, FIXTURES["steel"])
+    has_addendum = any(d.kind != "pdf" and addenda.addendum_number(d.text) is not None for d in docs)
+    path = full if has_addendum or not original.exists() else original
+    summary = BidSummary.model_validate_json(path.read_text())
+    summary.profile = prof.key if prof.key in FIXTURES else "steel"
+    return ExtractionResult(summary, verify_summary(summary, docs), "offline-fixture", {})
+
+
+def _extract(docs: list[SourceDoc], prof) -> tuple[ExtractionResult, float]:
+    started = time.perf_counter()
+    if OFFLINE:
+        result = _offline_extract(docs, prof)
+    else:
+        try:
+            result = extract_bid(docs, profile=prof)
+        except ExtractionError as exc:
+            raise HTTPException(502, str(exc)) from exc
+    return result, round(time.perf_counter() - started, 1)
+
+
+def _run(docs: list[SourceDoc], profile: str | None = None, subject: str = "", bid_id: str | None = None) -> dict:
+    """Extract, verify, scan and save one package. Shared by the web UI and the Power Automate flow.
+
+    If the documents belong to a bid we already have (same project number, or an addendum
+    naming the project), or `bid_id` is given, they are treated as an addendum to it.
+    """
     try:
         check_package(docs)
     except DocumentError as exc:
         raise HTTPException(413, str(exc)) from exc
+
+    target = bid_id or addenda.match_bid(addenda.package_text(docs, subject), store.match_candidates())
+    if target:
+        return _run_addendum(target, docs, subject)
+
+    prof = profiles.get(profile)
     flags = scan_docs(docs)  # deterministic, independent of the model
-    started = time.perf_counter()
-    if OFFLINE:
-        # UI development without an API key: a hand-written fixture, clearly flagged.
-        summary = BidSummary.model_validate_json(OFFLINE_FIXTURE.read_text())
-        result = ExtractionResult(summary, verify_summary(summary, docs), "offline-fixture", {})
-    else:
-        try:
-            result = extract_bid(docs)
-        except ExtractionError as exc:
-            raise HTTPException(502, str(exc)) from exc
-    duration = round(time.perf_counter() - started, 1)
-    bid_id = store.save_bid(result.summary, docs, result.verification, result.model, result.usage, duration, flags)
-    return {"id": bid_id, "usage": result.usage, "offline": OFFLINE, **store.get_bid(bid_id)}
+    result, duration = _extract(docs, prof)
+    new_id = store.save_bid(result.summary, docs, result.verification, result.model, result.usage, duration, flags)
+    return {"id": new_id, "usage": result.usage, "offline": OFFLINE, "is_addendum": False, **store.get_bid(new_id)}
+
+
+def _run_addendum(bid_id: str, docs: list[SourceDoc], subject: str) -> dict:
+    prev = store.get_bid(bid_id)
+    if not prev:
+        raise HTTPException(404, "Bid not found")
+    old_docs = store.load_docs(bid_id)
+    fresh = addenda.new_documents(old_docs, docs)
+    if not fresh:  # the same documents again (re-sent email, double upload): nothing to do
+        return {**prev, "usage": {}, "offline": OFFLINE, "is_addendum": True, "changes": [], "duplicate": True}
+    package = old_docs + fresh
+    try:
+        check_package(package)
+    except DocumentError as exc:
+        raise HTTPException(413, str(exc)) from exc
+
+    prof = profiles.get(prev["profile"])
+    flags = scan_docs(package)
+    result, duration = _extract(package, prof)
+    old = BidSummary.model_validate(prev["summary"])
+    changes = addenda.diff(old, result.summary, {d.title for d in fresh})
+    n = addenda.addendum_number(addenda.package_text(fresh, subject))
+    label = f"Addendum {n}" if n else "Addendum" if n == 0 else "Update"
+    store.add_version(bid_id, label, fresh, result.summary, result.verification, changes,
+                      result.model, result.usage, duration, flags)
+    return {"usage": result.usage, "offline": OFFLINE, "is_addendum": True, "changes": changes,
+            "addendum_label": label, **store.get_bid(bid_id)}
 
 
 app.include_router(flow.make_routes(_run))
@@ -97,11 +157,13 @@ def index() -> FileResponse:
 def status() -> dict:
     from .extractor import MODEL
 
-    return {"offline": OFFLINE, "model": MODEL, "has_samples": SAMPLES.exists()}
+    return {
+        "offline": OFFLINE, "model": MODEL, "has_samples": SAMPLES.exists(),
+        "profiles": [p.public() for p in profiles.PROFILES.values()], "default_profile": profiles.get(None).key,
+    }
 
 
-@app.post("/api/extract")
-async def extract(files: list[UploadFile] = File(default=[]), email_text: str = Form(default="")) -> dict:
+async def _uploaded(files: list[UploadFile], email_text: str) -> list[SourceDoc]:
     docs: list[SourceDoc] = []
     try:
         for f in files:
@@ -113,17 +175,42 @@ async def extract(files: list[UploadFile] = File(default=[]), email_text: str = 
         docs.append(load_text("Email (pasted)", email_text))
     if not docs:
         raise HTTPException(400, "Add at least one PDF or paste the email text.")
+    return docs
+
+
+@app.post("/api/extract")
+async def extract(
+    files: list[UploadFile] = File(default=[]), email_text: str = Form(default=""), profile: str = Form(default="")
+) -> dict:
+    docs = await _uploaded(files, email_text)
     from starlette.concurrency import run_in_threadpool
 
-    return await run_in_threadpool(_run, docs)
+    return await run_in_threadpool(_run, docs, profile or None)
+
+
+# Fictional sample packages, one per profile (generated by samples/make_*.py).
+SAMPLE_DIRS = {"steel": SAMPLES, "it_rfp": SAMPLES / "it_rfp"}
 
 
 @app.post("/api/extract-sample")
-def extract_sample() -> dict:
-    paths = sorted(p for p in SAMPLES.glob("*") if p.suffix.lower() in {".pdf", ".eml", ".txt"})
+def extract_sample(profile: str = "steel") -> dict:
+    prof = profiles.get(profile)
+    folder = SAMPLE_DIRS.get(prof.key, SAMPLES)
+    paths = sorted(p for p in folder.glob("*") if p.suffix.lower() in {".pdf", ".eml", ".txt"})
     if not paths:
-        raise HTTPException(404, "No sample files. Run: uv run python samples/make_sample.py")
-    return _run([load_upload(p.name, p.read_bytes()) for p in paths])
+        raise HTTPException(404, "No sample files. Run: uv run python samples/make_sample.py (and make_it_sample.py)")
+    return _run([load_upload(p.name, p.read_bytes()) for p in paths], prof.key)
+
+
+@app.post("/api/bids/{bid_id}/addendum")
+async def add_addendum(bid_id: str, files: list[UploadFile] = File(default=[]), email_text: str = Form(default="")) -> dict:
+    """Add documents to an existing bid (the web UI's "Add addendum" button)."""
+    if not store.get_bid(bid_id):
+        raise HTTPException(404, "Bid not found")
+    docs = await _uploaded(files, email_text)
+    from starlette.concurrency import run_in_threadpool
+
+    return await run_in_threadpool(_run, docs, None, "", bid_id)
 
 
 @app.get("/api/bids")
@@ -193,6 +280,6 @@ def ask(bid_id: str, q: Question) -> dict:
     if not docs:
         raise HTTPException(404, "Bid not found")
     try:
-        return ask_bid(docs, q.question)
+        return ask_bid(docs, q.question, profile=(store.get_bid(bid_id) or {}).get("profile"))
     except ExtractionError as exc:
         raise HTTPException(502, str(exc)) from exc

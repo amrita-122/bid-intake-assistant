@@ -38,7 +38,8 @@ CREATE TABLE bid.Bids (
     SummaryJson      nvarchar(max)  NOT NULL CONSTRAINT CK_Bids_SummaryJson CHECK (ISJSON(SummaryJson) = 1),
     VerificationJson nvarchar(max)  NOT NULL CONSTRAINT CK_Bids_VerificationJson CHECK (ISJSON(VerificationJson) = 1),
     UsageJson        nvarchar(max)  NULL     CONSTRAINT CK_Bids_UsageJson CHECK (UsageJson IS NULL OR ISJSON(UsageJson) = 1),
-    FlagsJson        nvarchar(max)  NULL     CONSTRAINT CK_Bids_FlagsJson CHECK (FlagsJson IS NULL OR ISJSON(FlagsJson) = 1)
+    FlagsJson        nvarchar(max)  NULL     CONSTRAINT CK_Bids_FlagsJson CHECK (FlagsJson IS NULL OR ISJSON(FlagsJson) = 1),
+    Profile          varchar(30)    NOT NULL CONSTRAINT DF_Bids_Profile DEFAULT 'steel'   -- trade profile: steel, it_rfp, ...
 );
 GO
 
@@ -56,6 +57,23 @@ CREATE TABLE bid.Documents (
 GO
 
 CREATE INDEX IX_Documents_BidId ON bid.Documents (BidId);
+GO
+
+-- Every extraction of a bid: version 1 is the original package, later ones are addenda.
+-- Bids holds the current summary; this keeps the history and what each addendum changed.
+CREATE TABLE bid.BidVersions (
+    BidId            char(12)      NOT NULL CONSTRAINT FK_BidVersions_Bids REFERENCES bid.Bids (BidId) ON DELETE CASCADE,
+    Version          int           NOT NULL,
+    CreatedAt        datetime2(0)  NOT NULL CONSTRAINT DF_BidVersions_CreatedAt DEFAULT SYSUTCDATETIME(),
+    Label            nvarchar(60)  NOT NULL,   -- "Original package", "Addendum 2"
+    DocumentsJson    nvarchar(max) NOT NULL CONSTRAINT CK_BidVersions_DocumentsJson CHECK (ISJSON(DocumentsJson) = 1),
+    SummaryJson      nvarchar(max) NOT NULL CONSTRAINT CK_BidVersions_SummaryJson CHECK (ISJSON(SummaryJson) = 1),
+    VerificationJson nvarchar(max) NOT NULL CONSTRAINT CK_BidVersions_VerificationJson CHECK (ISJSON(VerificationJson) = 1),
+    ChangesJson      nvarchar(max) NOT NULL CONSTRAINT CK_BidVersions_ChangesJson CHECK (ISJSON(ChangesJson) = 1),
+    Model            varchar(60)   NULL,
+    UsageJson        nvarchar(max) NULL,
+    CONSTRAINT PK_BidVersions PRIMARY KEY (BidId, Version)
+);
 GO
 
 CREATE TABLE bid.Decisions (

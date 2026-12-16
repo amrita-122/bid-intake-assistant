@@ -34,16 +34,19 @@ def _choice(*values: str, default: str):
 
 DateCategory = _choice(
     "bid_due", "site_visit", "questions_deadline", "addenda", "award",
-    "construction_start", "steel_delivery", "completion", "other", default="other",
+    "construction_start", "steel_delivery", "completion", "contract_start", "demo", "other", default="other",
 )
 ScopeCategory = _choice(
     "structural_steel", "misc_metals", "joists_deck", "connection_design", "shop_drawings",
-    "coatings", "erection", "testing_inspection", "other", default="other",
+    "coatings", "erection", "testing_inspection",
+    # IT services RFPs
+    "software", "implementation", "integration", "data_migration", "hosting", "support_maintenance",
+    "training", "professional_services", "other", default="other",
 )
 ScopeStatus = _choice("included", "excluded", "by_others", "alternate", "unclear", default="unclear")
 RequirementCategory = _choice(
     "certification", "bonding", "insurance", "submission", "codes_standards", "safety",
-    "schedule", "commercial", "quality", "other", default="other",
+    "schedule", "commercial", "quality", "security_privacy", "technical", "experience", "other", default="other",
 )
 Severity = _choice("high", "medium", "low", default="medium")
 
@@ -101,6 +104,19 @@ class Risk(BaseModel):
     source: SourceRef | None = None
 
 
+class KeyFact(BaseModel):
+    key: str = Field(description="One of the key_facts keys listed in the instructions.")
+    label: str
+    value: str = Field(description="The value as the documents state it, briefly.")
+    source: SourceRef
+
+
+class EvaluationCriterion(BaseModel):
+    criterion: str
+    weight: str | None = Field(default=None, description="Weight or points as written, e.g. '30%' or '20 points'.")
+    source: SourceRef | None = None
+
+
 class Conflict(BaseModel):
     topic: str = Field(description="What the sources disagree on, e.g. 'Tender closing date'.")
     details: str
@@ -114,7 +130,7 @@ class ClarificationQuestion(BaseModel):
 
 
 class BidFit(BaseModel):
-    score: int = Field(description="1 (poor fit) to 5 (strong fit) for a structural steel fabricator/erector.")
+    score: int = Field(description="1 (poor fit) to 5 (strong fit) for the company described in the instructions.")
     rationale: str
     positives: list[str] = Field(default_factory=list)
     concerns: list[str] = Field(default_factory=list)
@@ -132,6 +148,8 @@ class BidSummary(BaseModel):
     submission_method: str | None = None
     bid_validity: str | None = None
     estimated_steel_tonnage: str | None = None
+    key_facts: list[KeyFact] = Field(default_factory=list)
+    evaluation_criteria: list[EvaluationCriterion] = Field(default_factory=list)
     contacts: list[Contact] = Field(default_factory=list)
     key_dates: list[KeyDate] = Field(default_factory=list)
     scope_items: list[ScopeItem] = Field(default_factory=list)
@@ -140,12 +158,15 @@ class BidSummary(BaseModel):
     conflicts: list[Conflict] = Field(default_factory=list)
     clarification_questions: list[ClarificationQuestion] = Field(default_factory=list)
     bid_fit: BidFit
+    # Set by the app from the chosen trade profile, not by the model.
+    profile: SkipJsonSchema[str] = "steel"
 
     def all_sources(self) -> list[SourceRef]:
         refs: list[SourceRef] = []
-        for group in (self.key_dates, self.scope_items, self.requirements):
+        for group in (self.key_dates, self.scope_items, self.requirements, self.key_facts):
             refs.extend(x.source for x in group)
         refs.extend(r.source for r in self.risks if r.source)
+        refs.extend(c.source for c in self.evaluation_criteria if c.source)
         for c in self.conflicts:
             refs.extend(c.sources)
         return refs

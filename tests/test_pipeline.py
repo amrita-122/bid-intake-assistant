@@ -101,11 +101,14 @@ def test_excel_workbook(summary, docs):
 
     verify_summary(summary, docs)
     wb = load_workbook(io.BytesIO(build_workbook(summary)))
-    assert wb.sheetnames == ["Summary", "Key Dates", "Scope", "Requirements", "Risks", "RFIs & Conflicts"]
+    assert wb.sheetnames == ["Summary", "Key Dates", "Key Facts", "Scope", "Requirements", "Risks", "RFIs & Conflicts"]
+    assert wb["Key Facts"]["E2"].value == "verified"
     dates = wb["Key Dates"]
     assert dates["A2"].value == "2027-01-05"  # sorted by date
     assert dates["I2"].value == "verified"
-    assert wb["Requirements"].data_validations.dataValidation  # status dropdown
+    req = wb["Requirements"]
+    assert len(req.data_validations.dataValidation) == 2  # "We comply?" and status dropdowns
+    assert req["H1"].value == "We comply?" and req["H2"].value == "Unknown"
     rfi_types = [c.value for c in wb["RFIs & Conflicts"]["B"][1:]]
     assert rfi_types == ["RFI", "Conflict"]
 
@@ -258,7 +261,7 @@ def test_power_automate_flow_offline(tmp_path, monkeypatch):
         "message_id": "AAMkAD-123",
         "subject": "ITT - Harbourview Transit Facility",
         "from": "dana.whitfield@example.com",
-        "body": "<html><body><p>Please find the tender attached.</p><p>Closing moved to January 28, 2027.</p></body></html>",
+        "body": "<html><body><p>Please find the tender attached.</p><p>Addendum 1: closing moved to January 28, 2027.</p></body></html>",
         "attachments": [
             {"name": pdf.name, "contentBytes": base64.b64encode(pdf.read_bytes()).decode()},
             {"name": "logo.png", "contentBytes": "", "isInline": True},

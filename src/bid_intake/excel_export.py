@@ -10,6 +10,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.worksheet import Worksheet
 
+from . import profiles
 from .schema import BidSummary, SourceRef
 
 HEADER_FILL = PatternFill("solid", fgColor="1F3A5F")
@@ -68,11 +69,13 @@ def _dropdown(ws: Worksheet, col_letter: str, n_rows: int, options: list[str]) -
 
 def build_workbook(s: BidSummary) -> bytes:
     wb = Workbook()
+    prof = profiles.get(s.profile)
 
     ws = wb.active
     ws.title = "Summary"
     fields = [
         ("Project", s.project_name),
+        ("Bid type", prof.name),
         ("Project #", s.project_number),
         ("Owner", s.owner),
         ("Issued by", s.issuer),
@@ -81,7 +84,7 @@ def build_workbook(s: BidSummary) -> bytes:
         ("Solicitation", s.solicitation_type),
         ("Submission method", s.submission_method),
         ("Bid validity", s.bid_validity),
-        ("Est. steel tonnage", s.estimated_steel_tonnage),
+        (prof.headline_label, profiles.headline(prof, s)),
         ("Bid fit (1-5)", s.bid_fit.score),
         ("Fit rationale", s.bid_fit.rationale),
         ("Positives", "\n".join(f"• {p}" for p in s.bid_fit.positives)),
@@ -113,6 +116,14 @@ def build_workbook(s: BidSummary) -> bytes:
         [12, 8, 30, 18, 10, 40, 28, 50, 12],
     )
 
+    if s.key_facts:
+        _table(
+            wb.create_sheet("Key Facts"),
+            ["Topic", "What the documents say", "Source", "Quote", "Check"],
+            [[f.label, f.value, *_src(f.source)] for f in s.key_facts],
+            [28, 60, 28, 50, 12],
+        )
+
     scope = wb.create_sheet("Scope")
     _table(
         scope,
@@ -124,17 +135,30 @@ def build_workbook(s: BidSummary) -> bytes:
         [36, 18, 12, 12, 14, 40, 28, 50, 12, 30],
     )
 
-    req = wb.create_sheet("Requirements")
+    # Doubles as a compliance matrix: one row per requirement, with where it came from,
+    # whether we comply, and where our response shows it.
+    req = wb.create_sheet(prof.compliance_sheet)
+    reqs = sorted(s.requirements, key=lambda r: not r.mandatory)  # mandatory (pass/fail) first
     _table(
         req,
-        ["Requirement", "Category", "Mandatory", "Source", "Quote", "Check", "Status", "Owner", "Notes"],
+        ["#", "Requirement", "Category", "Mandatory", "Source", "Quote", "Check",
+         "We comply?", "Evidence / response section", "Owner", "Status"],
         [
-            [r.requirement, r.category, "Yes" if r.mandatory else "No", *_src(r.source), "Not started", "", ""]
-            for r in s.requirements
+            [i, r.requirement, r.category, "Yes" if r.mandatory else "No", *_src(r.source), "Unknown", "", "", "Not started"]
+            for i, r in enumerate(reqs, 1)
         ],
-        [50, 16, 10, 28, 50, 12, 14, 16, 30],
+        [5, 50, 16, 10, 28, 50, 12, 12, 34, 16, 14],
     )
-    _dropdown(req, "G", len(s.requirements), ["Not started", "In progress", "Done", "N/A"])
+    _dropdown(req, "H", len(reqs), ["Meets", "Partial", "Gap", "Unknown", "N/A"])
+    _dropdown(req, "K", len(reqs), ["Not started", "In progress", "Done", "N/A"])
+
+    if s.evaluation_criteria:
+        _table(
+            wb.create_sheet("Evaluation"),
+            ["Criterion", "Weight / points", "Source", "Quote", "Check"],
+            [[c.criterion, c.weight, *_src(c.source)] for c in s.evaluation_criteria],
+            [50, 16, 28, 50, 12],
+        )
 
     risks = wb.create_sheet("Risks")
     _table(

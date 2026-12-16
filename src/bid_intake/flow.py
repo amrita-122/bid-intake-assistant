@@ -35,7 +35,7 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from . import store
+from . import addenda, profiles, store
 from .calendar_export import build_ics
 from .documents import DocumentError, SourceDoc, load_text, load_upload
 from .excel_export import build_workbook
@@ -65,6 +65,7 @@ class FlowEmail(BaseModel):
     received: str | None = None
     body: str = Field(default="", description="Email body, HTML or plain text.")
     attachments: list[FlowAttachment] = Field(default_factory=list)
+    profile: str | None = Field(default=None, description="Trade profile, e.g. 'steel' or 'it_rfp'. Set per mailbox/folder in the flow.")
 
     @field_validator("attachments", mode="before")
     @classmethod
@@ -180,7 +181,10 @@ def review_reasons(s: BidSummary, verification: dict, flags: list[dict] | None =
     return reasons
 
 
-def adaptive_card(s: BidSummary, bid_id: str, verification: dict, base: str, flags: list[dict] | None = None) -> dict:
+def adaptive_card(
+    s: BidSummary, bid_id: str, verification: dict, base: str, flags: list[dict] | None = None,
+    changes: list[dict] | None = None, addendum_label: str | None = None,
+) -> dict:
     """Adaptive Card 1.4 for Teams 'Post adaptive card and wait for a response'."""
     due = _bid_due(s)
     days = (dt.date.fromisoformat(due.date) - dt.date.today()).days if due else None
@@ -188,20 +192,29 @@ def adaptive_card(s: BidSummary, bid_id: str, verification: dict, base: str, fla
     checked = sum(verification.get(k, 0) for k in ("verified", "partial", "unverified"))
     high = [r for r in s.risks if r.severity == "high"]
     reasons = review_reasons(s, verification, flags)
+    prof = profiles.get(s.profile)
 
     body: list[dict] = [
-        {"type": "TextBlock", "text": "New bid request", "size": "Small", "weight": "Bolder", "color": "Accent"},
+        {"type": "TextBlock", "text": f"{addendum_label} received" if addendum_label else "New bid request",
+         "size": "Small", "weight": "Bolder", "color": "Warning" if addendum_label else "Accent"},
         {"type": "TextBlock", "text": s.project_name, "size": "Large", "weight": "Bolder", "wrap": True},
         {"type": "TextBlock", "text": " · ".join(x for x in (s.issuer, s.location) if x) or " ", "isSubtle": True, "wrap": True, "spacing": "None"},
         {"type": "FactSet", "facts": [
             {"title": "Bid closing", "value": due_text},
             {"title": "Bid fit", "value": f"{s.bid_fit.score}/5"},
-            {"title": "Steel", "value": s.estimated_steel_tonnage or "Not stated"},
+            {"title": prof.headline_label, "value": profiles.headline(prof, s) or "Not stated"},
             {"title": "Submit via", "value": s.submission_method or "Not stated"},
             {"title": "Sources checked", "value": f"{verification.get('verified', 0)}/{checked} quotes verified"},
         ]},
-        {"type": "TextBlock", "text": s.executive_summary, "wrap": True},
     ]
+    if addendum_label is not None:
+        body.append({"type": "TextBlock", "text": "What changed", "weight": "Bolder", "spacing": "Medium"})
+        lines = [addenda.describe(c) for c in (changes or [])] or ["No changes to dates, facts, scope or requirements."]
+        body += [{"type": "TextBlock", "text": f"- {ln}", "wrap": True, "size": "Small", "spacing": "None"} for ln in lines[:8]]
+        if len(lines) > 8:
+            body.append({"type": "TextBlock", "text": f"…and {len(lines) - 8} more in the review page.", "isSubtle": True, "size": "Small"})
+    else:
+        body.append({"type": "TextBlock", "text": s.executive_summary, "wrap": True})
     if reasons:
         body.append({"type": "TextBlock", "text": "⚠ Needs review: " + "; ".join(reasons), "wrap": True, "color": "Warning", "weight": "Bolder"})
     for c in s.conflicts[:3]:
@@ -230,20 +243,32 @@ def _slug(text: str) -> str:
 
 def build_result(
     bid_id: str, s: BidSummary, verification: dict, skipped: list[dict], base: str,
-    flags: list[dict] | None = None, run: dict | None = None,
+    flags: list[dict] | None = None, run: dict | None = None, addendum: dict | None = None,
 ) -> dict:
+    addendum = addendum or {}
+    is_addendum = bool(addendum.get("is_addendum"))
+    changes = addendum.get("changes") or []
     due = _bid_due(s)
     reasons = review_reasons(s, verification, flags)
     slug = _slug(s.project_name)
     return {
         "status": "processed",
         "bid_id": bid_id,
+        # Addendum to a bid already in the register: update its SharePoint row (match on BidId)
+        # instead of creating one, and post the "what changed" card.
+        "is_addendum": is_addendum,
+        "duplicate": bool(addendum.get("duplicate")),
+        "addendum_label": addendum.get("addendum_label") if is_addendum else None,
+        "changes": changes,
+        "change_summary": "\n".join(addenda.describe(c) for c in changes),
         "project_name": s.project_name,
         "issuer": s.issuer,
         "location": s.location,
         "bid_due": due.date if due else None,
         "fit_score": s.bid_fit.score,
+        "profile": s.profile,
         "tonnage": s.estimated_steel_tonnage,
+        "headline": profiles.headline(profiles.get(s.profile), s),
         "executive_summary": s.executive_summary,
         "verification": verification,
         "needs_review": bool(reasons),
@@ -257,7 +282,8 @@ def build_result(
             "ics": {"name": f"{slug}-dates.ics", "contentBytes": base64.b64encode(build_ics(s).encode()).decode()},
         },
         "calendar_events": calendar_events(s),
-        "adaptive_card": adaptive_card(s, bid_id, verification, base, flags),
+        "adaptive_card": adaptive_card(s, bid_id, verification, base, flags, changes,
+                                       (addendum.get("addendum_label") or "Addendum") if is_addendum else None),
         "skipped_attachments": skipped,
         "injection_flags": flags or [],
         "cost_usd": (run or {}).get("cost_usd"),
@@ -268,11 +294,14 @@ def build_result(
 # ---------- background job ----------
 
 
-def _process(job_id: str, docs: list[SourceDoc], skipped: list[dict], base: str, run: Callable) -> None:
+def _process(
+    job_id: str, docs: list[SourceDoc], skipped: list[dict], base: str, run: Callable,
+    profile: str | None = None, subject: str = "",
+) -> None:
     try:
-        out = run(docs)  # app._run: extract + verify + save; returns the stored bid
+        out = run(docs, profile, subject)  # app._run: extract + verify + save (or addendum); returns the stored bid
         s = BidSummary.model_validate(out["summary"])
-        result = build_result(out["id"], s, out["verification"], skipped, base, out.get("flags"), out.get("run"))
+        result = build_result(out["id"], s, out["verification"], skipped, base, out.get("flags"), out.get("run"), out)
         store.finish_job(job_id, "done", result)
     except HTTPException as exc:
         store.finish_job(job_id, "failed", {"status": "failed", "error": str(exc.detail)})
@@ -288,7 +317,7 @@ def _accepted(job_id: str, base: str, status: str) -> JSONResponse:
     )
 
 
-def make_routes(run: Callable[[list[SourceDoc]], dict]) -> APIRouter:
+def make_routes(run: Callable[..., dict]) -> APIRouter:
     """Build the router; `run` is the app's extract-verify-save function."""
     router = APIRouter(prefix="/api/flow", tags=["power-automate"])
 
@@ -302,14 +331,16 @@ def make_routes(run: Callable[[list[SourceDoc]], dict]) -> APIRouter:
                 return job(existing, request, x_api_key)
 
         docs, skipped = email_to_docs(email)
-        if not any(d.kind == "pdf" for d in docs) and len(html_to_text(email.body)) < 200:
+        attached = len(docs) - (1 if html_to_text(email.body) else 0)  # usable attachments, not the body
+        short = attached == 0 and len(html_to_text(email.body)) < 200
+        if short and not addenda.match_bid(addenda.package_text(docs, email.subject), store.match_candidates()):
             # Nothing worth extracting (e.g. "see attached" with no usable attachment).
             return JSONResponse({"status": "skipped", "reason": "No PDF attachments and no substantive email text.",
                                  "skipped_attachments": skipped})
 
         job_id = uuid.uuid4().hex[:12]
         store.create_job(job_id, email.message_id, email.subject)
-        _pool.submit(_process, job_id, docs, skipped, base, run)
+        _pool.submit(_process, job_id, docs, skipped, base, run, email.profile, email.subject)
         return _accepted(job_id, base, "running")
 
     @router.get("/jobs/{job_id}")

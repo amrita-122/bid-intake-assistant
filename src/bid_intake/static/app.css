@@ -104,3 +104,11 @@ th { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spa
 .suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .suggest button { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 14px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
 .legend { font-size: 12px; color: var(--muted); margin-top: 10px; }
+
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.field select { padding: 7px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+.chip.profile { text-transform: none; }
+.banner table.changes { margin-top: 6px; }
+.banner table.changes td { padding: 4px 8px 4px 0; vertical-align: top; border: 0; }
+label.btn input[type=file] { display: none; }
+.tabpanel h3 { margin-top: 18px; }

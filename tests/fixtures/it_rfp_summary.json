@@ -1,0 +1,579 @@
+{
+  "project_name": "Fleet Maintenance Work Order System",
+  "project_number": "LRTA-IT-2027-003",
+  "owner": "Lakeshore Regional Transit Authority",
+  "issuer": "Lakeshore Regional Transit Authority, Procurement Services",
+  "location": "Port Dalhousie, Ontario",
+  "project_type": "Cloud-hosted fleet maintenance work order system (SaaS + implementation)",
+  "solicitation_type": "Request for Proposal",
+  "executive_summary": "The Lakeshore Regional Transit Authority wants a Canadian-hosted fleet maintenance work order system for 180 buses and 40 support vehicles, replacing an Access database and integrating with Dynamics GP. Budget is $450,000 for implementation plus three years. Six pass/fail mandatories (Canadian data residency, SOC 2 Type II, three fleet references, Entra ID SSO, $2M cyber insurance, MFIPPA) gate the evaluation. Addendum 1 moves the deadline to February 18, 2027. Unlimited liability for privacy breaches and a 99.9% vs 99.5% availability conflict need attention before pricing.",
+  "submission_method": "Bids&Tenders portal; technical proposal max 40 pages as one searchable PDF, pricing as a separate file",
+  "bid_validity": null,
+  "estimated_steel_tonnage": null,
+  "contacts": [
+    {
+      "name": "Priya Raman",
+      "role": "Senior Buyer",
+      "organization": "Lakeshore Regional Transit Authority",
+      "email": "priya.raman@example.com",
+      "phone": "905-555-0188"
+    }
+  ],
+  "key_dates": [
+    {
+      "label": "Proposal deadline (Addendum 1)",
+      "category": "bid_due",
+      "date": "2027-02-18",
+      "time": "14:00",
+      "timezone": "local",
+      "mandatory": true,
+      "notes": "Extended from February 11 by Addendum 1.",
+      "source": {
+        "document": "Procurement-email-addendum-1.eml",
+        "page": null,
+        "quote": "The proposal deadline is extended to Thursday, February 18, 2027 at 2:00 PM"
+      }
+    },
+    {
+      "label": "Vendor questions deadline",
+      "category": "questions_deadline",
+      "date": "2027-01-28",
+      "time": null,
+      "timezone": null,
+      "mandatory": false,
+      "notes": "Through the portal.",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 1,
+        "quote": "Vendors shall submit questions through the portal no later than January 28, 2027"
+      }
+    },
+    {
+      "label": "Scripted vendor demonstrations",
+      "category": "demo",
+      "date": "2027-03-01",
+      "time": null,
+      "timezone": null,
+      "mandatory": false,
+      "notes": "Shortlisted vendors only; week of March 1.",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 1,
+        "quote": "scripted demonstration during the week of March 1, 2027"
+      }
+    },
+    {
+      "label": "Contract award",
+      "category": "award",
+      "date": "2027-04-15",
+      "time": null,
+      "timezone": null,
+      "mandatory": false,
+      "notes": "Expected.",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 5,
+        "quote": "expects to award the contract by April 15, 2027"
+      }
+    },
+    {
+      "label": "Implementation start",
+      "category": "contract_start",
+      "date": "2027-05-03",
+      "time": null,
+      "timezone": null,
+      "mandatory": false,
+      "notes": "",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 5,
+        "quote": "implementation starting May 3, 2027"
+      }
+    },
+    {
+      "label": "Go-live",
+      "category": "completion",
+      "date": "2027-11-01",
+      "time": null,
+      "timezone": null,
+      "mandatory": true,
+      "notes": "No later than.",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 5,
+        "quote": "go-live no later than November 1, 2027"
+      }
+    }
+  ],
+  "scope_items": [
+    {
+      "item": "Cloud-hosted work order system subscription",
+      "category": "software",
+      "status": "included",
+      "spec_section": null,
+      "quantity": "180 buses + 40 non-revenue vehicles",
+      "notes": "",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 1,
+        "quote": "supply, implement and support a cloud-hosted fleet maintenance work order system"
+      }
+    },
+    {
+      "item": "Dynamics GP integration (POs and invoices)",
+      "category": "integration",
+      "status": "included",
+      "spec_section": "Microsoft Dynamics GP",
+      "quantity": null,
+      "notes": "Desirable D2 but named in the scope.",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 1,
+        "quote": "integrate with the existing Microsoft Dynamics GP finance system"
+      }
+    },
+    {
+      "item": "Migration of eight years of work order history",
+      "category": "data_migration",
+      "status": "included",
+      "spec_section": "Access database",
+      "quantity": "8 years",
+      "notes": "",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 3,
+        "quote": "migrate eight years of work order history from the existing Access database"
+      }
+    },
+    {
+      "item": "Telematics import for preventive maintenance",
+      "category": "integration",
+      "status": "alternate",
+      "spec_section": null,
+      "quantity": null,
+      "notes": "Desirable (D3), scored.",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 3,
+        "quote": "import odometer and fault codes from the Authority's existing telematics provider"
+      }
+    },
+    {
+      "item": "Training",
+      "category": "training",
+      "status": "included",
+      "spec_section": null,
+      "quantity": null,
+      "notes": "Priced on Form P-1.",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 4,
+        "quote": "implementation, data migration and training"
+      }
+    },
+    {
+      "item": "Hosting in Canada",
+      "category": "hosting",
+      "status": "included",
+      "spec_section": null,
+      "quantity": null,
+      "notes": "On-premises not acceptable (Addendum 1).",
+      "source": {
+        "document": "Procurement-email-addendum-1.eml",
+        "page": null,
+        "quote": "The solution must be vendor-hosted in Canada"
+      }
+    }
+  ],
+  "requirements": [
+    {
+      "requirement": "M1: All data and backups stored and processed in Canada",
+      "category": "security_privacy",
+      "mandatory": true,
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 2,
+        "quote": "shall be stored and processed in data centres located in Canada"
+      }
+    },
+    {
+      "requirement": "M2: Current SOC 2 Type II report for the hosting environment",
+      "category": "certification",
+      "mandatory": true,
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 2,
+        "quote": "hold a current SOC 2 Type II report covering the proposed hosting environment"
+      }
+    },
+    {
+      "requirement": "M3: Three references from transit or municipal fleets of 100+ vehicles in last five years",
+      "category": "experience",
+      "mandatory": true,
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 2,
+        "quote": "three references from public transit or municipal fleet clients with at least 100 vehicles"
+      }
+    },
+    {
+      "requirement": "M4: SSO with Microsoft Entra ID (SAML 2.0 or OIDC)",
+      "category": "technical",
+      "mandatory": true,
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 2,
+        "quote": "support single sign-on with Microsoft Entra ID using SAML 2.0 or OpenID Connect"
+      }
+    },
+    {
+      "requirement": "M5: CGL $5M per occurrence and cyber liability $2M",
+      "category": "insurance",
+      "mandatory": true,
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 2,
+        "quote": "Cyber Liability insurance of not less than $2,000,000"
+      }
+    },
+    {
+      "requirement": "M6: Comply with MFIPPA for personal information",
+      "category": "security_privacy",
+      "mandatory": true,
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 2,
+        "quote": "Municipal Freedom of Information and Protection of Privacy Act (MFIPPA)"
+      }
+    },
+    {
+      "requirement": "Technical proposal max 40 pages, single searchable PDF; pricing in separate file",
+      "category": "submission",
+      "mandatory": true,
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 4,
+        "quote": "Technical proposals shall not exceed 40 pages, excluding appendices"
+      }
+    },
+    {
+      "requirement": "Complete Form P-1 with fixed CAD prices, years one to five",
+      "category": "commercial",
+      "mandatory": true,
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 4,
+        "quote": "Vendors shall complete Form P-1, quoting fixed prices in Canadian dollars"
+      }
+    },
+    {
+      "requirement": "D1: Offline-capable mobile work orders on tablets",
+      "category": "technical",
+      "mandatory": false,
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 3,
+        "quote": "open, update and close work orders on tablets in the garage, including when offline"
+      }
+    },
+    {
+      "requirement": "D4: Fleet availability and cost-per-km reports with Power BI export",
+      "category": "technical",
+      "mandatory": false,
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 3,
+        "quote": "fleet availability and cost-per-kilometre reports"
+      }
+    },
+    {
+      "requirement": "D5: WCAG 2.1 Level AA (AODA)",
+      "category": "technical",
+      "mandatory": false,
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 3,
+        "quote": "conform to WCAG 2.1 Level AA"
+      }
+    }
+  ],
+  "risks": [
+    {
+      "title": "Unlimited liability for privacy and data breaches",
+      "description": "Liability for privacy or data security breaches is uncapped; other liability is capped at 2x contract value.",
+      "severity": "high",
+      "recommendation": "Check cyber insurance limits and raise the cap as a question or exception before submitting.",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 5,
+        "quote": "liability for breaches of privacy or data security shall be unlimited"
+      }
+    },
+    {
+      "title": "Availability target conflict (99.9% vs 99.5%)",
+      "description": "The SLA section requires 99.9% but the pricing schedule is based on 99.5%; service credits are 5% per 0.1% shortfall.",
+      "severity": "high",
+      "recommendation": "Ask which target governs before pricing; credits at 99.9% could be material.",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 3,
+        "quote": "available 99.9% of the time each month"
+      }
+    },
+    {
+      "title": "Minimum technical score",
+      "description": "Proposals need 45 of 65 technical points to reach price evaluation.",
+      "severity": "medium",
+      "recommendation": "Make sure the functional fit and implementation sections are strong.",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 4,
+        "quote": "at least 45 of the 65 points"
+      }
+    },
+    {
+      "title": "Custom work becomes Authority property",
+      "description": "Configurations, reports and integration code built for the Authority transfer to it, which limits reuse of the GP connector.",
+      "severity": "medium",
+      "recommendation": "Clarify whether pre-existing vendor IP and reusable connectors are excluded.",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 5,
+        "quote": "shall become the property of the Authority"
+      }
+    }
+  ],
+  "evaluation_criteria": [
+    {
+      "criterion": "Functional fit to desirable requirements",
+      "weight": "35 points",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 4,
+        "quote": "Functional fit to desirable requirements:"
+      }
+    },
+    {
+      "criterion": "Implementation approach, schedule and team",
+      "weight": "20 points",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 4,
+        "quote": "Implementation approach, schedule and team:"
+      }
+    },
+    {
+      "criterion": "Vendor experience and references",
+      "weight": "10 points",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 4,
+        "quote": "Vendor experience and references:"
+      }
+    },
+    {
+      "criterion": "Scripted demonstration (shortlist only)",
+      "weight": "10 points",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 4,
+        "quote": "Scripted demonstration (shortlisted vendors only):"
+      }
+    },
+    {
+      "criterion": "Price (five-year total cost of ownership)",
+      "weight": "25 points",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 4,
+        "quote": "Price (five-year total cost of ownership):"
+      }
+    }
+  ],
+  "key_facts": [
+    {
+      "key": "contract_value",
+      "label": "Budget",
+      "value": "$450,000 excl. HST for implementation + first 3 years",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 1,
+        "quote": "approved budget of $450,000 (excluding HST)"
+      }
+    },
+    {
+      "key": "contract_term",
+      "label": "Contract term",
+      "value": "3 years + two optional 1-year renewals",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 1,
+        "quote": "The initial term is three (3) years with two optional one-year renewals"
+      }
+    },
+    {
+      "key": "evaluation_method",
+      "label": "Evaluation method",
+      "value": "Pass/fail mandatories, then 75 technical/demo points (min 45 of 65 written) and 25 price points",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 2,
+        "quote": "Proposals that do not meet every mandatory requirement will be rejected"
+      }
+    },
+    {
+      "key": "security_certifications",
+      "label": "Security certifications",
+      "value": "SOC 2 Type II",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 2,
+        "quote": "SOC 2 Type II report"
+      }
+    },
+    {
+      "key": "data_residency",
+      "label": "Data residency",
+      "value": "Canada only, including backups; MFIPPA applies",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 2,
+        "quote": "including backups, shall be stored and processed in data centres located in Canada"
+      }
+    },
+    {
+      "key": "sla",
+      "label": "Service levels",
+      "value": "99.9% monthly availability, P1 response 1 hour 24x7, 5% credit per 0.1% shortfall",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 3,
+        "quote": "Priority 1 incidents shall receive a response within one hour"
+      }
+    },
+    {
+      "key": "insurance",
+      "label": "Insurance",
+      "value": "CGL $5M per occurrence; cyber $2M",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 2,
+        "quote": "Commercial General Liability of $5,000,000 per occurrence"
+      }
+    },
+    {
+      "key": "references",
+      "label": "References",
+      "value": "3 transit or municipal fleet clients, 100+ vehicles, last 5 years",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 2,
+        "quote": "implemented within the last five years"
+      }
+    },
+    {
+      "key": "pricing_format",
+      "label": "Pricing format",
+      "value": "Form P-1, fixed CAD prices, years 1-5",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 4,
+        "quote": "annual subscription and support fees for years one to five"
+      }
+    },
+    {
+      "key": "submission_format",
+      "label": "Submission format",
+      "value": "Bids&Tenders; max 40 pages; searchable PDF; separate pricing file",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 4,
+        "quote": "shall be submitted as a single searchable PDF"
+      }
+    },
+    {
+      "key": "accessibility",
+      "label": "Accessibility",
+      "value": "WCAG 2.1 AA (AODA)",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 3,
+        "quote": "Accessibility for Ontarians with Disabilities Act"
+      }
+    },
+    {
+      "key": "integrations",
+      "label": "Systems to integrate or replace",
+      "value": "Replace Access database; integrate Dynamics GP and telematics; Entra ID SSO; Power BI export",
+      "source": {
+        "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+        "page": 1,
+        "quote": "replace the Authority's in-house Access database"
+      }
+    }
+  ],
+  "conflicts": [
+    {
+      "topic": "Proposal deadline",
+      "details": "The RFP says February 11, 2027 at 2:00 PM; Addendum 1 says February 18, 2027 at 2:00 PM.",
+      "sources": [
+        {
+          "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+          "page": 1,
+          "quote": "no later than 2:00 PM local time on Thursday, February 11, 2027"
+        },
+        {
+          "document": "Procurement-email-addendum-1.eml",
+          "page": null,
+          "quote": "The proposal deadline is extended to Thursday, February 18, 2027 at 2:00 PM"
+        }
+      ],
+      "likely_current": "February 18, 2027 at 2:00 PM (Addendum 1 is later)."
+    },
+    {
+      "topic": "Availability commitment",
+      "details": "Service Levels require 99.9% monthly availability, but the Pricing Schedule asks for fees based on 99.5%.",
+      "sources": [
+        {
+          "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+          "page": 3,
+          "quote": "available 99.9% of the time each month"
+        },
+        {
+          "document": "RFP-LRTA-Fleet-Maintenance-System.pdf",
+          "page": 4,
+          "quote": "based on a 99.5% monthly availability commitment"
+        }
+      ],
+      "likely_current": "Unclear; submit a question. Price to 99.9% if no answer, since service credits reference that target."
+    }
+  ],
+  "clarification_questions": [
+    {
+      "question": "Section B Service Levels requires 99.9% monthly availability while Form P-1 prices a 99.5% commitment. Which availability target governs the contract and service credits?",
+      "reason": "Changes hosting cost and service-credit exposure."
+    },
+    {
+      "question": "Will the Authority consider a cap on liability for privacy and data security breaches, for example a multiple of annual fees or the vendor's cyber insurance limit?",
+      "reason": "Unlimited liability may be uninsurable."
+    },
+    {
+      "question": "Does the ownership clause exclude the vendor's pre-existing IP and standard connectors (e.g. a generic Dynamics GP integration)?",
+      "reason": "Affects reuse and price."
+    }
+  ],
+  "bid_fit": {
+    "score": 4,
+    "rationale": "Good fit for a Canadian-hosted SaaS vendor with SOC 2 and fleet references; budget is reasonable for the scope. Unlimited privacy liability and the SLA conflict need answers first.",
+    "positives": [
+      "Clear budget ($450k)",
+      "Microsoft stack (Entra ID, Dynamics GP, Power BI)",
+      "Mandatories are standard for Canadian public sector"
+    ],
+    "concerns": [
+      "Unlimited liability for privacy breaches",
+      "99.9% vs 99.5% availability conflict",
+      "Custom integration code becomes Authority property"
+    ]
+  }
+}

@@ -28,6 +28,8 @@ bid log and appears in the web app.
 | A flow retry or duplicate trigger would pay for a second extraction. | Jobs are keyed by the Outlook message id. Posting the same email again returns the existing job. |
 | Signature images and `.dwg` files get attached to the same email. | Inline images and unsupported types are skipped and listed in `skipped_attachments`. They do not cause a failure. |
 | An email that just says "see attached" with no PDF. | Returns `status: "skipped"`, so the flow can exit cleanly. |
+| An addendum arrives for a bid already in the register. | **Matched to the existing bid** by project/RFP number (or by name when the email says "Addendum"). The whole package is re-read, the previous summary is kept as a version, and the result has `is_addendum: true`, `changes[]` and a "what changed" card. The flow updates the existing SharePoint row instead of adding one. The same documents sent twice come back with `duplicate: true` and no new extraction. |
+| One mailbox gets steel tenders, another gets IT RFPs. | Send `profile` (`steel` or `it_rfp`) in the intake body. Each flow (or each Outlook folder trigger) sets its own. Addenda keep the profile of the bid they belong to. |
 | A server restart in the middle of a job. | Unfinished jobs are marked failed on startup, so the flow stops polling and posts a failure message. |
 | Flow designers often build JSON from dynamic content. | The response already holds what each later action needs: base64 Excel, calendar events, a finished Adaptive Card, and the SharePoint folder name. The flow needs very few expressions. |
 
@@ -37,15 +39,16 @@ All `/api/flow/*` calls require the header `X-API-Key: <BID_INTAKE_FLOW_KEY>`.
 
 | Call | Returns |
 |---|---|
-| `POST /api/flow/intake`, with body `{message_id, subject, from, received, body, attachments[{name, contentBytes, isInline}]}` | `202` + `Location` while running. `200 {"status":"skipped"}` if there is nothing to read. |
+| `POST /api/flow/intake`, with body `{message_id, subject, from, received, body, attachments[{name, contentBytes, isInline}], profile}` | `202` + `Location` while running. `200 {"status":"skipped"}` if there is nothing to read. |
 | `GET /api/flow/jobs/{id}` | `202` while running. `200` with `status` = `processed` or `failed`. |
 | `POST /api/flow/bids/{bid_id}/decision`, with body `{decision: "bid"\|"no_bid", decided_by, comments}` | `{ok: true}` |
 
 The fields of a processed result are `bid_id`, `project_name`, `issuer`, `bid_due`, `fit_score`,
-`tonnage`, `executive_summary`, `needs_review`, `review_reasons[]`, `high_risks[]`, `review_url`,
+`profile`, `tonnage`, `headline` (tonnage for steel, contract value for IT), `executive_summary`, `needs_review`, `review_reasons[]`, `high_risks[]`, `review_url`,
 `folder_name`, `files.excel{name, contentBytes}`, `files.ics`,
-`calendar_events[]{subject, start, end, reminder_minutes, body}`, `adaptive_card` and
-`skipped_attachments[]`.
+`calendar_events[]{subject, start, end, reminder_minutes, body}`, `adaptive_card`,
+`skipped_attachments[]`, and for addenda `is_addendum`, `duplicate`, `addendum_label`,
+`changes[]{section, kind, item, before, after, source}` and `change_summary` (one line per change).
 
 To try the contract without Power Automate, start the server with
 `BID_INTAKE_FLOW_KEY=dev uv run bid-intake serve` and run
@@ -123,7 +126,15 @@ Go to make.powerautomate.com, then **Create → Automated cloud flow**.
      folder with `base64ToBinary(items('Apply_to_each')?['contentBytes'])`, so the tender PDFs sit
      next to the tracker.
 
-2. **SharePoint – Create item** in *Bid Register*
+2. **Condition** `body('Intake')?['is_addendum']` is equal to `true`.
+   - **If yes (addendum):** **SharePoint – Get items** from *Bid Register* with Filter Query
+     `BidId eq '@{body('Intake')?['bid_id']}'`, then **Update item** on that row's ID: BidDue `bid_due`,
+     FitScore `fit_score`, NeedsReview `needs_review`, and append `addendum_label` + `change_summary`
+     to a Notes column. Skip steps 3–6 if `duplicate` is `true`. Calendar events from step 3 are
+     re-created, so delete or ignore the earlier ones (their subject starts the same way).
+   - **If no (new bid):** continue with **Create item** below.
+
+   **SharePoint – Create item** in *Bid Register*
    - Title `project_name`, BidId `bid_id`, Issuer `issuer`, BidDue `bid_due`, FitScore `fit_score`,
      Tonnage `tonnage`, NeedsReview `needs_review`, ReviewUrl `review_url`, Decision `Pending`.
      Each value is the expression `body('Intake')?['<field>']`.
@@ -136,7 +147,9 @@ Go to make.powerautomate.com, then **Create → Automated cloud flow**.
 
 4. **Microsoft Teams – Post adaptive card and wait for a response**
    - Post as: Flow bot. Post in: Channel. Team / Channel: Estimating › Bid requests
-   - Message (expression): `body('Intake')?['adaptive_card']`
+   - Message (expression): `body('Intake')?['adaptive_card']`. For an addendum this is the
+     "Addendum N received · What changed" card, with the same Bid / No bid buttons, so the decision
+     is confirmed again against the new information.
    - Update message: `Decision recorded. Thanks!`
 
 5. **HTTP**. Rename it to `Record decision`.

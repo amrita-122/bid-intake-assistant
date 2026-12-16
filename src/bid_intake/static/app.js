@@ -29,9 +29,10 @@ $("#run").addEventListener("click", () => {
   const fd = new FormData();
   pending.forEach((f) => fd.append("files", f));
   fd.append("email_text", $("#email").value);
+  fd.append("profile", $("#profile").value);
   process(fetch("/api/extract", { method: "POST", body: fd }));
 });
-$("#sample").addEventListener("click", () => process(fetch("/api/extract-sample", { method: "POST" })));
+$("#sample").addEventListener("click", () => process(fetch(`/api/extract-sample?profile=${encodeURIComponent($("#profile").value)}`, { method: "POST" })));
 
 async function process(req) {
   showError("");
@@ -80,6 +81,28 @@ function decisionChip(d) {
   const who = [d.decided_by, d.decided_at && d.decided_at.slice(0, 10), d.comments].filter(Boolean).join(" · ");
   return `<span class="chip decision ${esc(d.decision)}" title="${esc(who)}">${label}</span> `;
 }
+// ---------- addenda ----------
+const SECTION = { key_dates: "Date", key_facts: "Fact", scope_items: "Scope", requirements: "Requirement", risks: "Risk", conflicts: "Conflict", bid_fit: "Fit" };
+function versionsLine(bid) {
+  const vs = bid.versions || [];
+  if (vs.length < 2) return "";
+  return `<div class="meta small">History: ${vs.map((v) => `${esc(v.label)} <span class="muted">${esc(v.created_at.slice(0, 10))}</span>`).join(" → ")}</div>`;
+}
+function changesBanner(bid) {
+  const vs = bid.versions || [];
+  if (bid.duplicate) return `<div class="banner info"><h3>Already in this bid</h3>These documents were already processed, so nothing changed.</div>`;
+  if (vs.length < 2) return "";
+  const last = vs[vs.length - 1], ch = last.changes || [];
+  const row = (c) => {
+    const what = c.kind === "changed" ? `<s class="muted">${esc(c.before)}</s> → <b>${esc(c.after)}</b>`
+      : c.kind === "removed" ? `<span class="chip unverified">removed</span> <s class="muted">${esc(c.before)}</s>`
+      : `<span class="chip partial">new</span>${c.after && ["key_dates", "key_facts"].includes(c.section) ? " " + esc(c.after) : ""}`;
+    return `<tr><td class="muted small">${SECTION[c.section] || label(c.section)}</td><td><b>${esc(c.item)}</b></td><td>${what}</td><td>${src(c.source)}</td></tr>`;
+  };
+  return `<div class="banner info"><h3>📎 What changed in ${esc(last.label)} <span class="muted small">(${esc(last.documents.map(shortDoc).join(", "))})</span></h3>
+    ${ch.length ? `<table class="changes"><tbody>${ch.map(row).join("")}</tbody></table>` : "<p>No changes to dates, facts, scope or requirements.</p>"}</div>`;
+}
+
 function src(ref) {
   if (!ref) return "";
   const page = ref.verified_page || ref.page;
@@ -114,12 +137,16 @@ function showBid(bid) {
   current = bid;
   history.replaceState(null, "", `#bid=${bid.id}`);
   const s = bid.summary, v = bid.verification;
+  const prof = bid.profile_info || { key: "steel", name: "Structural steel", headline_label: "Steel tonnage", headline: s.estimated_steel_tonnage };
   const due = s.key_dates.find((d) => d.category === "bid_due" && d.date) ;
-  const visit = s.key_dates.find((d) => d.category === "site_visit" && d.date);
+  // Second date tile: site visit for construction trades, questions deadline for RFPs.
+  const [visitCat, visitLabel] = prof.key === "it_rfp" ? ["questions_deadline", "Questions due"] : ["site_visit", "Site visit"];
+  const visit = s.key_dates.find((d) => d.category === visitCat && d.date);
   const checked = (v.verified || 0) + (v.partial || 0) + (v.unverified || 0);
   const tabs = [
     ["overview", "Overview"], ["dates", "Dates", s.key_dates.length], ["scope", "Scope", s.scope_items.length],
-    ["reqs", "Requirements", s.requirements.length], ["risks", "Risks", s.risks.length],
+    ["facts", "Key facts", (s.key_facts || []).length],
+    ["reqs", prof.key === "it_rfp" ? "Compliance" : "Requirements", s.requirements.length], ["risks", "Risks", s.risks.length],
     ["rfis", "RFIs", s.clarification_questions.length], ["ask", "Ask the package"],
   ];
 
@@ -127,22 +154,25 @@ function showBid(bid) {
     ${bid.offline || bid.model === "offline-fixture" ? `<div class="banner warn"><h3>Offline mode</h3>This result is a hand-written test fixture, not model output. Unset BID_INTAKE_OFFLINE and set ANTHROPIC_API_KEY to run real extraction.</div>` : ""}
     <section class="hero">
       <h1>${esc(s.project_name)}</h1>
-      <div class="meta">${[s.project_number, s.issuer, s.location, s.solicitation_type].filter(Boolean).map(esc).join(" · ")}</div>
+      <div class="meta"><span class="chip profile">${esc(prof.name)}</span> ${[s.project_number, s.issuer, s.location, s.solicitation_type].filter(Boolean).map(esc).join(" · ")}</div>
       ${bid.decision ? `<div class="meta">${decisionChip(bid.decision)}decided ${esc([bid.decision.decided_by && "by " + bid.decision.decided_by, bid.decision.decided_at?.slice(0, 10)].filter(Boolean).join(" on "))} in Teams${bid.decision.comments ? ": “" + esc(bid.decision.comments) + "”" : ""}</div>` : ""}
       ${runLine(bid)}
       <div class="actions">
         <a class="btn inline primary" href="/api/bids/${esc(bid.id)}/excel">⬇ Excel tracker</a>
         <a class="btn inline" href="/api/bids/${esc(bid.id)}/ics">📅 Add dates to calendar</a>
         <a class="btn inline" href="/api/bids/${esc(bid.id)}/json">{ } JSON</a>
+        <label class="btn inline" title="Add an addendum or follow-up email to this bid">＋ Add addendum<input id="addendum" type="file" multiple accept=".pdf,.eml,.txt" hidden></label>
       </div>
+      ${versionsLine(bid)}
     </section>
     <div class="tiles">
       <div class="tile"><div class="label">Bid due</div><div class="value">${esc(due ? fmtDate(due.date) : "Not stated")}</div><div class="sub">${esc(due ? [due.time, relDays(daysUntil(due.date))].filter(Boolean).join(" · ") : "")}</div></div>
-      <div class="tile"><div class="label">Site visit</div><div class="value">${esc(visit ? fmtDate(visit.date) : "None")}</div><div class="sub">${visit ? (visit.mandatory ? "Mandatory" : "Optional") : ""}</div></div>
-      <div class="tile"><div class="label">Steel tonnage</div><div class="value ${(s.estimated_steel_tonnage || "").length > 14 ? "long" : ""}">${esc(s.estimated_steel_tonnage || "Not stated")}</div></div>
-      <div class="tile"><div class="label">Bid fit</div><div class="value">${esc(s.bid_fit.score)}/5</div><div class="sub">for steel fab/erect</div></div>
+      <div class="tile"><div class="label">${visitLabel}</div><div class="value">${esc(visit ? fmtDate(visit.date) : "None")}</div><div class="sub">${visit ? (visit.mandatory ? "Mandatory" : "Optional") : ""}</div></div>
+      <div class="tile"><div class="label">${esc(prof.headline_label)}</div><div class="value ${(prof.headline || "").length > 14 ? "long" : ""}">${esc(prof.headline || "Not stated")}</div></div>
+      <div class="tile"><div class="label">Bid fit</div><div class="value">${esc(s.bid_fit.score)}/5</div><div class="sub">${esc(prof.name)}</div></div>
       <div class="tile"><div class="label">Quotes verified</div><div class="value">${esc(v.verified || 0)}/${esc(checked)}</div><div class="sub">${v.unverified ? `<span class="chip unverified">${esc(v.unverified)} need review</span>` : "all grounded"}${v.not_checkable ? ` · ${esc(v.not_checkable)} visual-only` : ""}</div></div>
     </div>
+    ${changesBanner(bid)}
     ${(bid.flags || []).length ? `<div class="banner warn"><h3>⚠ Text addressed to an AI found in the documents</h3>
       <p>These passages look like instructions to an AI rather than to a bidder (possible prompt injection). The model was told to ignore them, but check the summary by hand before relying on it.</p>
       ${bid.flags.map((f) => `<p class="small"><b>${esc(shortDoc(f.document))}${f.page ? " p." + esc(f.page) : ""}:</b> “…${esc(f.snippet)}…”</p>`).join("")}</div>` : ""}
@@ -151,8 +181,13 @@ function showBid(bid) {
     <nav class="tabs">${tabs.map(([id, name, n]) => `<button class="tab ${id === activeTab ? "active" : ""}" data-tab="${id}">${name}${n != null ? `<span class="count">${n}</span>` : ""}</button>`).join("")}</nav>
     <section class="tabpanel" id="panel"></section>`;
 
+  $("#addendum").addEventListener("change", (e) => {
+    const fd = new FormData();
+    for (const f of e.target.files) fd.append("files", f);
+    process(fetch(`/api/bids/${encodeURIComponent(bid.id)}/addendum`, { method: "POST", body: fd }));
+  });
   $("#result").querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => { activeTab = b.dataset.tab; showBid(current); }));
-  $("#panel").innerHTML = PANELS[activeTab](s);
+  $("#panel").innerHTML = PANELS[activeTab](s, prof);
   if (activeTab === "ask") wireAsk();
   $("#working").hidden = $("#empty").hidden = true;
   $("#result").hidden = false;
@@ -183,8 +218,19 @@ const PANELS = {
     ${s.scope_items.map((x) => `<tr><td><b>${esc(x.item)}</b><div class="muted small">${label(x.category)}</div></td><td><span class="chip ${esc(x.status)}">${label(x.status)}</span></td>
       <td>${esc(x.spec_section || "")}</td><td>${esc(x.quantity || "")}</td><td>${esc(x.notes)}</td><td>${src(x.source)}</td></tr>`).join("")}</tbody></table>${LEGEND}`,
 
-  reqs: (s) => `<table><thead><tr><th>Requirement</th><th>Category</th><th></th><th>Source</th></tr></thead><tbody>
-    ${s.requirements.map((r) => `<tr><td>${esc(r.requirement)}</td><td>${label(r.category)}</td><td>${r.mandatory ? '<span class="chip high">mandatory</span>' : ""}</td><td>${src(r.source)}</td></tr>`).join("")}</tbody></table>${LEGEND}`,
+  facts: (s) => (s.key_facts || []).length ? `<table><thead><tr><th>Topic</th><th>What the documents say</th><th>Source</th></tr></thead><tbody>
+    ${s.key_facts.map((f) => `<tr><th>${esc(f.label)}</th><td>${esc(f.value)}</td><td>${src(f.source)}</td></tr>`).join("")}</tbody></table>${LEGEND}`
+    : `<p class="muted">No trade-specific facts were found in these documents.</p>`,
+
+  reqs: (s) => {
+    const reqs = [...s.requirements].sort((a, b) => b.mandatory - a.mandatory);
+    const crit = s.evaluation_criteria || [];
+    return `<p class="muted small">${reqs.filter((r) => r.mandatory).length} mandatory, ${reqs.filter((r) => !r.mandatory).length} other. The Excel download has this as a compliance matrix with a “We comply?” column.</p>
+    <table><thead><tr><th>#</th><th>Requirement</th><th>Category</th><th></th><th>Source</th></tr></thead><tbody>
+    ${reqs.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.requirement)}</td><td>${label(r.category)}</td><td>${r.mandatory ? '<span class="chip high">mandatory</span>' : ""}</td><td>${src(r.source)}</td></tr>`).join("")}</tbody></table>
+    ${crit.length ? `<h3>How proposals are scored</h3><table><thead><tr><th>Criterion</th><th>Weight</th><th>Source</th></tr></thead><tbody>
+      ${crit.map((c) => `<tr><td>${esc(c.criterion)}</td><td>${esc(c.weight || "")}</td><td>${c.source ? src(c.source) : ""}</td></tr>`).join("")}</tbody></table>` : ""}${LEGEND}`;
+  },
 
   risks: (s) => `<div class="cards">${[...s.risks].sort((a, b) => ["high", "medium", "low"].indexOf(a.severity) - ["high", "medium", "low"].indexOf(b.severity))
     .map((r) => `<div class="card ${esc(r.severity)}"><span class="chip ${esc(r.severity)}">${esc(r.severity)}</span> <b>${esc(r.title)}</b> <span style="float:right">${src(r.source)}</span>
@@ -193,9 +239,8 @@ const PANELS = {
   rfis: (s) => `<ol>${s.clarification_questions.map((q) => `<li><b>${esc(q.question)}</b><div class="muted small">${esc(q.reason)}</div></li>`).join("")}</ol>
     <button class="btn inline" id="copy-rfis">Copy as email draft</button>`,
 
-  ask: () => `<div class="ask"><input id="q" placeholder="e.g. Who is responsible for connection design?" autocomplete="off"><button class="btn inline primary" id="ask-go">Ask</button></div>
-    <div class="suggest">${["Who designs the connections?", "What coatings are required and where?", "Is there anything about crane access or laydown?", "What must be submitted with the tender?", "Are there domestic content requirements?"]
-      .map((q) => `<button>${esc(q)}</button>`).join("")}</div><div id="answers"></div>`,
+  ask: (s, prof) => `<div class="ask"><input id="q" placeholder="Ask anything about this package" autocomplete="off"><button class="btn inline primary" id="ask-go">Ask</button></div>
+    <div class="suggest">${(SUGGEST[prof.key] || SUGGEST.steel).map((q) => `<button>${esc(q)}</button>`).join("")}</div><div id="answers"></div>`,
 };
 
 document.addEventListener("click", (e) => {
@@ -228,8 +273,14 @@ function wireAsk() {
   document.querySelectorAll(".suggest button").forEach((b) => b.addEventListener("click", () => go(b.textContent)));
 }
 
+const SUGGEST = {
+  steel: ["Who designs the connections?", "What coatings are required and where?", "Is there anything about crane access or laydown?", "What must be submitted with the tender?", "Are there domestic content requirements?"],
+  it_rfp: ["Which requirements are pass/fail?", "Where must data be stored?", "What security certifications are required?", "How is price weighted against technical?", "What are the SLA penalties?"],
+};
+
 // ---------- boot ----------
 fetch("/api/status").then((r) => r.json()).then((st) => {
+  $("#profile").innerHTML = (st.profiles || []).map((p) => `<option value="${esc(p.key)}" ${p.key === st.default_profile ? "selected" : ""}>${esc(p.name)}</option>`).join("");
   $("#status").textContent = st.offline ? "Offline mode (fixture)" : `Model: ${st.model}`;
   $("#sample").hidden = !st.has_samples;
 });
