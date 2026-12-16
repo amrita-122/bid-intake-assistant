@@ -232,3 +232,90 @@ def test_web_api_offline(tmp_path, monkeypatch):
     assert "BEGIN:VCALENDAR" in c.get(f"/api/bids/{bid_id}/ics").text
     assert c.post("/api/extract", data={"email_text": ""}).status_code == 400
     assert len(store.load_docs(bid_id)) == 2
+
+
+def test_power_automate_flow_offline(tmp_path, monkeypatch):
+    """The flow contract: 202 + Location polling, dedupe by message id, card, events, decision."""
+    import base64
+    import importlib
+    import time
+
+    monkeypatch.setenv("BID_INTAKE_OFFLINE", "1")
+    monkeypatch.setenv("BID_INTAKE_DATA", str(tmp_path))
+    monkeypatch.setenv("BID_INTAKE_FLOW_KEY", "secret")
+    monkeypatch.setenv("BID_INTAKE_PUBLIC_URL", "https://bids.example.com")
+    from bid_intake import app as app_mod
+    from bid_intake import store
+
+    importlib.reload(store)
+    importlib.reload(app_mod)
+    from fastapi.testclient import TestClient
+
+    c = TestClient(app_mod.app)
+    key = {"X-API-Key": "secret"}
+    pdf = SAMPLES / "ITT-Harbourview-Transit-Facility.pdf"
+    payload = {
+        "message_id": "AAMkAD-123",
+        "subject": "ITT - Harbourview Transit Facility",
+        "from": "dana.whitfield@example.com",
+        "body": "<html><body><p>Please find the tender attached.</p><p>Closing moved to January 28, 2027.</p></body></html>",
+        "attachments": [
+            {"name": pdf.name, "contentBytes": base64.b64encode(pdf.read_bytes()).decode()},
+            {"name": "logo.png", "contentBytes": "", "isInline": True},
+            {"name": "drawings.dwg", "contentBytes": "eA=="},
+        ],
+    }
+
+    assert c.post("/api/flow/intake", json=payload).status_code == 401
+    r = c.post("/api/flow/intake", json=payload, headers=key)
+    assert r.status_code == 202
+    loc = r.headers["Location"]
+    assert loc.startswith("https://bids.example.com/api/flow/jobs/") and r.headers["Retry-After"]
+    job_path = loc.removeprefix("https://bids.example.com")
+
+    for _ in range(100):
+        r = c.get(job_path, headers=key)
+        if r.status_code == 200:
+            break
+        time.sleep(0.05)
+    res = r.json()
+    assert res["status"] == "processed", res
+    assert res["bid_due"] == "2027-01-28"
+    assert res["review_url"] == f"https://bids.example.com/#bid={res['bid_id']}"
+    assert {s["name"] for s in res["skipped_attachments"]} == {"logo.png", "drawings.dwg"}
+    assert load_workbook(io.BytesIO(base64.b64decode(res["files"]["excel"]["contentBytes"]))).sheetnames[0] == "Summary"
+    due = next(e for e in res["calendar_events"] if e["category"] == "bid_due")
+    assert due["start"] == "2027-01-28T14:00:00" and due["reminder_minutes"] == 2880
+    card = res["adaptive_card"]
+    assert card["type"] == "AdaptiveCard" and card["version"] == "1.4"
+    assert [a.get("data", {}).get("decision") for a in card["actions"][:2]] == ["bid", "no_bid"]
+
+    # Same Outlook message again (flow retry) -> same job, no second extraction.
+    again = c.post("/api/flow/intake", json=payload, headers=key)
+    assert again.status_code == 200 and again.json()["bid_id"] == res["bid_id"]
+    assert len(store.list_bids()) == 1
+
+    # Email with nothing to extract is skipped, not processed.
+    r = c.post("/api/flow/intake", json={"subject": "Hi", "body": "See attached", "attachments": []}, headers=key)
+    assert r.status_code == 200 and r.json()["status"] == "skipped"
+
+    d = c.post(f"/api/flow/bids/{res['bid_id']}/decision", headers=key,
+               json={"decision": "no_bid", "decided_by": "Estimator", "comments": "Too much galvanizing"})
+    assert d.status_code == 200
+    assert c.get(f"/api/bids/{res['bid_id']}").json()["decision"]["decision"] == "no_bid"
+    assert c.get("/api/bids").json()[0]["decision"]["comments"] == "Too much galvanizing"
+    assert c.post("/api/flow/bids/nope/decision", headers=key, json={"decision": "bid"}).status_code == 404
+
+
+def test_html_email_to_text():
+    from bid_intake.flow import html_to_text
+
+    text = html_to_text("<style>p{}</style><p>Closing&nbsp;date:<br>Jan 28</p><div>Thanks</div>")
+    assert text == "Closing date:\nJan 28\nThanks"
+
+
+def test_flow_accepts_attachments_as_json_string():
+    from bid_intake.flow import FlowEmail
+
+    e = FlowEmail.model_validate({"from": "a@b.c", "attachments": '[{"name": "x.pdf", "contentBytes": "eA=="}]'})
+    assert e.sender == "a@b.c" and e.attachments[0].name == "x.pdf"

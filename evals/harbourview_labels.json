@@ -1,0 +1,52 @@
+{
+  "package": "Harbourview Transit Maintenance Facility - Phase 2 Expansion (fictional sample)",
+  "written_from": "samples/make_sample.py and samples/GC-email-addendum-1.eml, by hand, before scoring",
+  "critical": {
+    "bid_due": "2027-01-28",
+    "bid_due_superseded": "2027-01-21"
+  },
+  "key_dates": [
+    {"id": "site_meeting", "date": "2027-01-05", "label": "Mandatory site meeting"},
+    {"id": "questions", "date": "2027-01-12", "label": "Questions deadline"},
+    {"id": "closing", "date": "2027-01-28", "label": "Tender closing (Addendum 1)"},
+    {"id": "erection_start", "date": "2027-05-03", "label": "Steel erection starts"},
+    {"id": "steel_milestone", "date": "2027-07-16", "label": "Maintenance bay steel erected (LD milestone)"},
+    {"id": "substantial", "date": "2027-11-30", "label": "Substantial performance"}
+  ],
+  "requirements": [
+    {"id": "bid_bond", "any": ["bid bond", "bid security"]},
+    {"id": "performance_bond", "any": ["performance bond", "50% performance"]},
+    {"id": "lm_bond", "any": ["labour and material", "l&m", "payment bond"]},
+    {"id": "cgl_insurance", "any": ["5,000,000", "$5m", "5 million"]},
+    {"id": "cwb_fabricator", "any": ["w47.1", "canadian welding bureau", "cwb"]},
+    {"id": "cor", "any": ["cor "]},
+    {"id": "wsib", "any": ["wsib"]},
+    {"id": "validity", "any": ["60 days", "60-day"]},
+    {"id": "similar_projects", "any": ["three projects", "similar size", "similar projects"]},
+    {"id": "domestic_steel", "any": ["canada or the united states", "domestic", "produced in canada"]},
+    {"id": "connection_pe", "any": ["professional engineer", "connection design"]},
+    {"id": "separate_prices", "any": ["breakdown", "separate price", "unit price"]}
+  ],
+  "scope": [
+    {"id": "anchor_install", "any": ["anchor rod", "embedded plate"], "must_include": "install", "status": ["excluded", "by_others"]},
+    {"id": "fireproofing", "any": ["fireproofing"], "status": ["excluded", "by_others"]},
+    {"id": "field_painting", "any": ["field paint", "finish coat"], "status": ["excluded", "by_others"]},
+    {"id": "grout", "any": ["grout"], "status": ["excluded", "by_others"]},
+    {"id": "bridge_crane", "any": ["bridge crane"], "must_include": "crane", "status": ["by_others", "excluded"]},
+    {"id": "joists", "any": ["joist"], "status": ["included"]},
+    {"id": "deck", "any": ["deck"], "status": ["included"]},
+    {"id": "misc_metals", "any": ["stair", "guardrail", "metal fabrications", "miscellaneous metals"], "status": ["included"]},
+    {"id": "galv_alternate", "any": ["galvaniz"], "must_include": "wash bay", "status": ["alternate"]}
+  ],
+  "risks": [
+    {"id": "liquidated_damages", "any": ["liquidated damages", "$3,500"]},
+    {"id": "delegated_connection_design", "any": ["connection design"]},
+    {"id": "aess", "any": ["aess"]},
+    {"id": "galvanizing", "any": ["galvaniz"]},
+    {"id": "missing_crane_drawings", "any": ["s-301", "crane runway drawings", "crane runway details"]},
+    {"id": "site_constraints", "any": ["laydown", "delivery", "deliveries", "operation"]}
+  ],
+  "conflicts": [
+    {"id": "closing_date", "any": ["closing", "close"]}
+  ]
+}

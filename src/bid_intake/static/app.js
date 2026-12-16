@@ -67,13 +67,19 @@ async function loadHistory() {
   $("#history").innerHTML = bids.length
     ? bids.map((b) => `<li data-id="${esc(b.id)}" class="${current?.id === b.id ? "active" : ""}">
         <div><div class="name">${esc(b.project_name)}</div><div class="muted small">${esc(b.issuer || "")}${b.bid_due ? " · due " + esc(b.bid_due) : ""}</div></div>
-        <span class="chip">${esc(b.fit_score ?? "–")}/5</span></li>`).join("")
+        <span>${decisionChip(b.decision)}<span class="chip">${esc(b.fit_score ?? "–")}/5</span></span></li>`).join("")
     : `<li class="muted small">No bids yet.</li>`;
   $("#history").querySelectorAll("li[data-id]").forEach((li) =>
     li.addEventListener("click", async () => { activeTab = "overview"; showBid(await (await fetch(`/api/bids/${li.dataset.id}`)).json()); loadHistory(); }));
 }
 
 // ---------- rendering helpers ----------
+function decisionChip(d) {
+  if (!d) return "";
+  const label = d.decision === "bid" ? "Bid" : "No bid";
+  const who = [d.decided_by, d.decided_at && d.decided_at.slice(0, 10), d.comments].filter(Boolean).join(" · ");
+  return `<span class="chip decision ${esc(d.decision)}" title="${esc(who)}">${label}</span> `;
+}
 function src(ref) {
   if (!ref) return "";
   const page = ref.verified_page || ref.page;
@@ -92,6 +98,16 @@ function daysUntil(iso) {
 }
 const fmtDate = (iso) => iso ? new Date(iso + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "Not stated";
 const relDays = (n) => n == null ? "" : n === 0 ? "today" : n > 0 ? `in ${n} day${n === 1 ? "" : "s"}` : `${-n} day${n === -1 ? "" : "s"} ago`;
+
+function runLine(bid) {
+  const r = bid.run || {};
+  const parts = [bid.model && `model ${bid.model}`];
+  if (r.duration_s != null) parts.push(`${r.duration_s}s`);
+  if (r.cost_usd != null) parts.push(`≈ $${r.cost_usd.toFixed(2)} in API usage`);
+  const u = r.usage || {};
+  if (u.input_tokens != null) parts.push(`${((u.input_tokens + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0)) / 1000).toFixed(0)}k tokens in, ${((u.output_tokens || 0) / 1000).toFixed(1)}k out`);
+  return parts.filter(Boolean).length > 1 ? `<div class="meta small muted">${parts.filter(Boolean).map(esc).join(" · ")}</div>` : "";
+}
 
 // ---------- bid view ----------
 function showBid(bid) {
@@ -112,6 +128,8 @@ function showBid(bid) {
     <section class="hero">
       <h1>${esc(s.project_name)}</h1>
       <div class="meta">${[s.project_number, s.issuer, s.location, s.solicitation_type].filter(Boolean).map(esc).join(" · ")}</div>
+      ${bid.decision ? `<div class="meta">${decisionChip(bid.decision)}decided ${esc([bid.decision.decided_by && "by " + bid.decision.decided_by, bid.decision.decided_at?.slice(0, 10)].filter(Boolean).join(" on "))} in Teams${bid.decision.comments ? ": “" + esc(bid.decision.comments) + "”" : ""}</div>` : ""}
+      ${runLine(bid)}
       <div class="actions">
         <a class="btn inline primary" href="/api/bids/${esc(bid.id)}/excel">⬇ Excel tracker</a>
         <a class="btn inline" href="/api/bids/${esc(bid.id)}/ics">📅 Add dates to calendar</a>
@@ -125,6 +143,9 @@ function showBid(bid) {
       <div class="tile"><div class="label">Bid fit</div><div class="value">${esc(s.bid_fit.score)}/5</div><div class="sub">for steel fab/erect</div></div>
       <div class="tile"><div class="label">Quotes verified</div><div class="value">${esc(v.verified || 0)}/${esc(checked)}</div><div class="sub">${v.unverified ? `<span class="chip unverified">${esc(v.unverified)} need review</span>` : "all grounded"}${v.not_checkable ? ` · ${esc(v.not_checkable)} visual-only` : ""}</div></div>
     </div>
+    ${(bid.flags || []).length ? `<div class="banner warn"><h3>⚠ Text addressed to an AI found in the documents</h3>
+      <p>These passages look like instructions to an AI rather than to a bidder (possible prompt injection). The model was told to ignore them, but check the summary by hand before relying on it.</p>
+      ${bid.flags.map((f) => `<p class="small"><b>${esc(shortDoc(f.document))}${f.page ? " p." + esc(f.page) : ""}:</b> “…${esc(f.snippet)}…”</p>`).join("")}</div>` : ""}
     ${s.conflicts.length ? `<div class="banner warn"><h3>⚠ ${s.conflicts.length} conflict${s.conflicts.length > 1 ? "s" : ""} or inconsistenc${s.conflicts.length > 1 ? "ies" : "y"} to resolve</h3>
       ${s.conflicts.map((c) => `<p><b>${esc(c.topic)}:</b> ${esc(c.details)}<br><b>Likely current:</b> ${esc(c.likely_current)} ${c.sources.map(src).join(" ")}</p>`).join("")}</div>` : ""}
     <nav class="tabs">${tabs.map(([id, name, n]) => `<button class="tab ${id === activeTab ? "active" : ""}" data-tab="${id}">${name}${n != null ? `<span class="count">${n}</span>` : ""}</button>`).join("")}</nav>

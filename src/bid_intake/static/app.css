@@ -79,6 +79,8 @@ th { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spa
 .chip.included, .chip.verified, .chip.low { background: var(--ok-bg); color: var(--ok); }
 .chip.excluded, .chip.by_others, .chip.unverified, .chip.high { background: var(--bad-bg); color: var(--bad); }
 .chip.unclear, .chip.alternate, .chip.partial, .chip.medium { background: var(--warn-bg); color: var(--warn); }
+.chip.decision.bid { background: var(--ok-bg); color: var(--ok); }
+.chip.decision.no_bid { background: var(--bad-bg); color: var(--bad); }
 .src { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: help; position: relative; white-space: nowrap; }
 .src .q { display: none; position: absolute; right: 0; top: 100%; z-index: 10; width: min(320px, 80vw); white-space: normal; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 20px rgba(0,0,0,.15); padding: 10px; border-radius: 8px; font-style: italic; }
 .src:hover .q, .src:focus .q { display: block; }

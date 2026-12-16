@@ -6,3 +6,5 @@ out/
 .pytest_cache/
 .env
 real-tenders/
+notebooklm/
+prep

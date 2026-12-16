@@ -2,21 +2,26 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hmac
 import json
 import os
 import re
+import time
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import store
+from . import flow, store
 from .calendar_export import build_ics
-from .documents import DocumentError, SourceDoc, load_text, load_upload
+from .documents import DocumentError, SourceDoc, check_package, load_text, load_upload
 from .excel_export import build_workbook
 from .extractor import ExtractionError, ExtractionResult, ask_bid, extract_bid
+from .guard import scan_docs
 from .schema import BidSummary
 from .verify import verify_summary
 
@@ -28,9 +33,40 @@ OFFLINE_FIXTURE = ROOT / "tests" / "fixtures" / "sample_summary.json"
 
 app = FastAPI(title="Bid Intake Assistant")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+store.fail_stale_jobs()
+
+
+@app.middleware("http")
+async def ui_password(request: Request, call_next):
+    """Optional HTTP Basic auth for the web UI and its API.
+
+    Off when BID_INTAKE_UI_PASSWORD is unset (local use). Turn it on whenever the app is
+    reachable from outside, e.g. through a tunnel. /api/flow/* is skipped here because it
+    has its own X-API-Key check. In production this is replaced by Entra ID in front of the app.
+    """
+    password = os.environ.get("BID_INTAKE_UI_PASSWORD")
+    if not password or request.url.path.startswith("/api/flow/"):
+        return await call_next(request)
+    supplied = ""
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("basic "):
+        try:
+            supplied = base64.b64decode(header[6:], validate=True).decode().partition(":")[2]
+        except (binascii.Error, UnicodeDecodeError):
+            supplied = ""
+    if not hmac.compare_digest(supplied.encode(), password.encode()):
+        return JSONResponse({"detail": "Login required"}, 401, headers={"WWW-Authenticate": 'Basic realm="Bid Intake"'})
+    return await call_next(request)
 
 
 def _run(docs: list[SourceDoc]) -> dict:
+    """Extract, verify, scan and save one package. Shared by the web UI and the Power Automate flow."""
+    try:
+        check_package(docs)
+    except DocumentError as exc:
+        raise HTTPException(413, str(exc)) from exc
+    flags = scan_docs(docs)  # deterministic, independent of the model
+    started = time.perf_counter()
     if OFFLINE:
         # UI development without an API key: a hand-written fixture, clearly flagged.
         summary = BidSummary.model_validate_json(OFFLINE_FIXTURE.read_text())
@@ -40,8 +76,12 @@ def _run(docs: list[SourceDoc]) -> dict:
             result = extract_bid(docs)
         except ExtractionError as exc:
             raise HTTPException(502, str(exc)) from exc
-    bid_id = store.save_bid(result.summary, docs, result.verification, result.model)
+    duration = round(time.perf_counter() - started, 1)
+    bid_id = store.save_bid(result.summary, docs, result.verification, result.model, result.usage, duration, flags)
     return {"id": bid_id, "usage": result.usage, "offline": OFFLINE, **store.get_bid(bid_id)}
+
+
+app.include_router(flow.make_routes(_run))
 
 
 def _slug(text: str) -> str:

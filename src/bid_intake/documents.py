@@ -6,12 +6,18 @@ import base64
 import email
 import email.policy
 import io
+import os
 import re
 from dataclasses import dataclass, field
 
 from pypdf import PdfReader
 
-MAX_PDF_BYTES = 30 * 1024 * 1024  # API request limit is 32 MB total
+# Limits apply to the WHOLE request, not to one file. The first-party Claude API accepts
+# requests up to 128 MB and 600 PDF pages; other platforms (e.g. Azure) can be lower, so the
+# byte cap is configurable. PDFs travel base64-encoded (+33%), so raw bytes must stay well
+# under the request limit.
+MAX_PACKAGE_BYTES = int(os.environ.get("BID_INTAKE_MAX_PACKAGE_MB", "90")) * 1024 * 1024
+MAX_PDF_BYTES = MAX_PACKAGE_BYTES
 MAX_PDF_PAGES = 600
 
 
@@ -71,6 +77,23 @@ def load_eml(title: str, data: bytes) -> SourceDoc:
 
 def load_text(title: str, text: str) -> SourceDoc:
     return SourceDoc(title=title, kind="text", text=text.strip())
+
+
+def check_package(docs: list[SourceDoc]) -> None:
+    """Reject a package that would exceed the request limits as a whole.
+
+    Each file can be under its own limit while the set of files is not, so this check runs
+    once on the full package before any API call.
+    """
+    total_bytes = sum(len(d.data) if d.kind == "pdf" else len(d.text.encode()) for d in docs)
+    total_pages = sum(len(d.pages) for d in docs if d.kind == "pdf")
+    if total_bytes > MAX_PACKAGE_BYTES:
+        raise DocumentError(
+            f"The package is {total_bytes / 1e6:.1f} MB; the limit is {MAX_PACKAGE_BYTES / 1e6:.0f} MB in total. "
+            "Split it (for example, specs first, drawings separately)."
+        )
+    if total_pages > MAX_PDF_PAGES:
+        raise DocumentError(f"The package has {total_pages} PDF pages; the limit is {MAX_PDF_PAGES} per request.")
 
 
 def load_upload(filename: str, data: bytes) -> SourceDoc:
