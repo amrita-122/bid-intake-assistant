@@ -45,7 +45,9 @@ async def ui_password(request: Request, call_next):
     has its own X-API-Key check. In production this is replaced by Entra ID in front of the app.
     """
     password = os.environ.get("BID_INTAKE_UI_PASSWORD")
-    if not password or request.url.path.startswith("/api/flow/"):
+    # Path inside this app, also when it is mounted under a prefix such as /app (hosted.py).
+    path = request.url.path.removeprefix(request.scope.get("root_path", "") or "")
+    if not password or path.startswith("/api/flow/"):
         return await call_next(request)
     supplied = ""
     header = request.headers.get("authorization", "")
@@ -158,7 +160,7 @@ def status() -> dict:
     from .extractor import MODEL
 
     return {
-        "offline": OFFLINE, "model": MODEL, "has_samples": SAMPLES.exists(),
+        "offline": OFFLINE, "model": MODEL, "has_samples": SAMPLES.exists(), "storage": "postgres" if store.PG else "sqlite",
         "profiles": [p.public() for p in profiles.PROFILES.values()], "default_profile": profiles.get(None).key,
     }
 

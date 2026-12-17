@@ -1,4 +1,12 @@
-"""SQLite bid log: every processed package is saved so past bids can be searched and compared."""
+"""Bid log: every processed package is saved so past bids can be searched and compared.
+
+SQLite (a file under BID_INTAKE_DATA) by default, so it runs with no server. Set
+BID_INTAKE_DB_URL (or DATABASE_URL, as Vercel's Postgres integration does) to a postgres://
+URL to use Postgres instead, e.g. Neon on Vercel or RDS on AWS. The SQL is written once with
+`?` placeholders; the few dialect differences (JSON functions, row order, blobs) are below.
+With Postgres the source documents are stored in the database, since a serverless function
+has no lasting disk; with SQLite they are files under data/files/.
+"""
 
 from __future__ import annotations
 
@@ -16,6 +24,9 @@ from .pricing import cost_usd
 from .schema import BidSummary
 
 DATA_DIR = Path(os.environ.get("BID_INTAKE_DATA", Path.cwd() / "data"))
+_url = os.environ.get("BID_INTAKE_DB_URL") or os.environ.get("DATABASE_URL") or ""
+DB_URL = _url if _url.startswith(("postgres://", "postgresql://")) else ""
+PG = bool(DB_URL)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS bids (
@@ -39,7 +50,8 @@ CREATE TABLE IF NOT EXISTS documents (
     bid_id TEXT NOT NULL REFERENCES bids(id),
     title TEXT NOT NULL,
     kind TEXT NOT NULL,
-    path TEXT NOT NULL
+    path TEXT NOT NULL,
+    content BLOB
 );
 CREATE TABLE IF NOT EXISTS decisions (
     bid_id TEXT NOT NULL REFERENCES bids(id),
@@ -72,10 +84,19 @@ CREATE TABLE IF NOT EXISTS flow_jobs (
 );
 """
 
+def _json_get(column: str, key: str) -> str:
+    return f"({column}::json ->> '{key}')" if PG else f"json_extract({column}, '$.{key}')"
+
+
+# Latest decision per bid as a JSON string. SQLite breaks timestamp ties by insert order (rowid).
 LATEST_DECISION = (
+    "(SELECT json_build_object('decision', decision, 'decided_by', decided_by, 'comments', comments, "
+    "'decided_at', decided_at)::text FROM decisions WHERE bid_id = bids.id ORDER BY decided_at DESC LIMIT 1)"
+    if PG else
     "(SELECT json_object('decision', decision, 'decided_by', decided_by, 'comments', comments, "
     "'decided_at', decided_at) FROM decisions WHERE bid_id = bids.id ORDER BY decided_at DESC, rowid DESC LIMIT 1)"
 )
+NEWEST_FIRST = "created_at DESC" if PG else "created_at DESC, rowid DESC"
 
 
 # Columns added after the first version. CREATE TABLE IF NOT EXISTS does not change an
@@ -85,14 +106,55 @@ ADDED_COLUMNS = {
 }
 
 
-def _migrate(conn: sqlite3.Connection) -> None:
-    have = {r["name"] for r in conn.execute("PRAGMA table_info(bids)")}
-    for name, kind in ADDED_COLUMNS.items():
-        if name not in have:
-            conn.execute(f"ALTER TABLE bids ADD COLUMN {name} {kind}")
+ADDED_DOC_COLUMNS = {"content": "BLOB"}
 
 
-def connect() -> sqlite3.Connection:
+def _migrate(conn) -> None:
+    for table, added in (("bids", ADDED_COLUMNS), ("documents", ADDED_DOC_COLUMNS)):
+        if PG:
+            for name, kind in added.items():
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {name} {kind.replace('BLOB', 'BYTEA')}")
+            continue
+        have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+        for name, kind in added.items():
+            if name not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+
+
+class _PgConn:
+    """psycopg connection that accepts the module's `?` placeholders; commits and closes on exit."""
+
+    def __init__(self, conn):
+        self._conn = conn
+
+    def execute(self, sql: str, params: tuple | list = ()):
+        return self._conn.execute(sql.replace("?", "%s"), params)
+
+    def __enter__(self):
+        self._conn.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        return self._conn.__exit__(*exc)
+
+
+_pg_ready = False
+
+
+def connect():
+    global _pg_ready
+    if PG:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        conn = _PgConn(psycopg.connect(DB_URL, row_factory=dict_row, connect_timeout=10))
+        if not _pg_ready:  # create tables once per process, not on every request
+            with psycopg.connect(DB_URL) as setup:
+                for stmt in filter(str.strip, SCHEMA.replace("BLOB", "BYTEA").split(";")):
+                    setup.execute(stmt)
+                _migrate(_PgConn(setup))
+            _pg_ready = True
+        return conn
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DATA_DIR / "bids.db")
     conn.row_factory = sqlite3.Row
@@ -144,13 +206,18 @@ def _bid_due(summary: BidSummary) -> str | None:
     return next((d.date for d in summary.key_dates if d.category == "bid_due" and d.date), None)
 
 
-def _store_docs(conn: sqlite3.Connection, bid_id: str, docs: list[SourceDoc], start: int) -> None:
+def _store_docs(conn, bid_id: str, docs: list[SourceDoc], start: int) -> None:
+    sql = "INSERT INTO documents (bid_id, title, kind, path, content) VALUES (?,?,?,?,?)"
+    if PG:  # no lasting disk on serverless hosts: keep the bytes in the database
+        for d in docs:
+            conn.execute(sql, (bid_id, d.title, d.kind, "", d.data if d.kind == "pdf" else d.text.encode()))
+        return
     folder = DATA_DIR / "files" / bid_id
     folder.mkdir(parents=True, exist_ok=True)
     for i, d in enumerate(docs, start=start):
         path = folder / f"{i:02d}.{'pdf' if d.kind == 'pdf' else 'txt'}"
         path.write_bytes(d.data) if d.kind == "pdf" else path.write_text(d.text)
-        conn.execute("INSERT INTO documents VALUES (?,?,?,?)", (bid_id, d.title, d.kind, str(path)))
+        conn.execute(sql, (bid_id, d.title, d.kind, str(path), None))
 
 
 def _insert_version(conn, bid_id, version, label, docs, summary, verification, changes, model, usage) -> None:
@@ -175,13 +242,13 @@ def add_version(
 ) -> int:
     """Record an addendum: store its documents, make the new summary current, keep the old one as a version."""
     with connect() as conn:
-        n_docs = conn.execute("SELECT COUNT(*) FROM documents WHERE bid_id = ?", (bid_id,)).fetchone()[0]
+        n_docs = conn.execute("SELECT COUNT(*) AS n FROM documents WHERE bid_id = ?", (bid_id,)).fetchone()["n"]
         version = conn.execute(
-            "SELECT COALESCE(MAX(version), 0) + 1 FROM bid_versions WHERE bid_id = ?", (bid_id,)
-        ).fetchone()[0]
+            "SELECT COALESCE(MAX(version), 0) + 1 AS v FROM bid_versions WHERE bid_id = ?", (bid_id,)
+        ).fetchone()["v"]
         if version == 1:  # bid saved before versions existed: keep its original summary as version 1
             row = conn.execute("SELECT * FROM bids WHERE id = ?", (bid_id,)).fetchone()
-            titles = [r[0] for r in conn.execute("SELECT title FROM documents WHERE bid_id = ?", (bid_id,))]
+            titles = [r["title"] for r in conn.execute("SELECT title FROM documents WHERE bid_id = ?", (bid_id,))]
             conn.execute(
                 "INSERT INTO bid_versions VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (bid_id, 1, row["created_at"], "Original package", json.dumps(titles), row["summary_json"],
@@ -207,8 +274,8 @@ def match_candidates() -> list[dict]:
     """Stored bids with the identifiers addenda are matched on, newest first."""
     with connect() as conn:
         rows = conn.execute(
-            "SELECT id, project_name, profile, json_extract(summary_json, '$.project_number') AS project_number "
-            "FROM bids ORDER BY created_at DESC, rowid DESC"
+            f"SELECT id, project_name, profile, {_json_get('summary_json', 'project_number')} AS project_number "
+            f"FROM bids ORDER BY {NEWEST_FIRST}"
         ).fetchall()
     return [dict(r) for r in rows]
 
@@ -265,11 +332,11 @@ def get_summary(bid_id: str) -> BidSummary | None:
 
 def load_docs(bid_id: str) -> list[SourceDoc]:
     with connect() as conn:
-        rows = conn.execute("SELECT title, kind, path FROM documents WHERE bid_id = ?", (bid_id,)).fetchall()
+        rows = conn.execute("SELECT title, kind, path, content FROM documents WHERE bid_id = ?", (bid_id,)).fetchall()
     docs = []
     for r in rows:
-        p = Path(r["path"])
-        docs.append(load_pdf(r["title"], p.read_bytes()) if r["kind"] == "pdf" else load_text(r["title"], p.read_text()))
+        data = bytes(r["content"]) if r["content"] is not None else Path(r["path"]).read_bytes()
+        docs.append(load_pdf(r["title"], data) if r["kind"] == "pdf" else load_text(r["title"], data.decode()))
     return docs
 
 
@@ -279,7 +346,7 @@ def delete_bid(bid_id: str) -> None:
         conn.execute("DELETE FROM documents WHERE bid_id = ?", (bid_id,))
         conn.execute("DELETE FROM decisions WHERE bid_id = ?", (bid_id,))
         conn.execute("DELETE FROM bid_versions WHERE bid_id = ?", (bid_id,))
-        conn.execute("DELETE FROM flow_jobs WHERE json_extract(result_json, '$.bid_id') = ?", (bid_id,))
+        conn.execute(f"DELETE FROM flow_jobs WHERE {_json_get('result_json', 'bid_id')} = ?", (bid_id,))
         conn.execute("DELETE FROM bids WHERE id = ?", (bid_id,))
     folder = DATA_DIR / "files" / bid_id
     if bid_id and folder.resolve().parent == (DATA_DIR / "files").resolve():  # never outside files/

@@ -30,9 +30,9 @@ $("#run").addEventListener("click", () => {
   pending.forEach((f) => fd.append("files", f));
   fd.append("email_text", $("#email").value);
   fd.append("profile", $("#profile").value);
-  process(fetch("/api/extract", { method: "POST", body: fd }));
+  process(fetch("api/extract", { method: "POST", body: fd }));
 });
-$("#sample").addEventListener("click", () => process(fetch(`/api/extract-sample?profile=${encodeURIComponent($("#profile").value)}`, { method: "POST" })));
+$("#sample").addEventListener("click", () => process(fetch(`api/extract-sample?profile=${encodeURIComponent($("#profile").value)}`, { method: "POST" })));
 
 async function process(req) {
   showError("");
@@ -64,14 +64,14 @@ function showError(msg) { $("#err").hidden = !msg; $("#err").textContent = msg; 
 
 // ---------- history ----------
 async function loadHistory() {
-  const bids = await (await fetch("/api/bids")).json();
+  const bids = await (await fetch("api/bids")).json();
   $("#history").innerHTML = bids.length
     ? bids.map((b) => `<li data-id="${esc(b.id)}" class="${current?.id === b.id ? "active" : ""}">
         <div><div class="name">${esc(b.project_name)}</div><div class="muted small">${esc(b.issuer || "")}${b.bid_due ? " · due " + esc(b.bid_due) : ""}</div></div>
         <span>${decisionChip(b.decision)}<span class="chip">${esc(b.fit_score ?? "–")}/5</span></span></li>`).join("")
     : `<li class="muted small">No bids yet.</li>`;
   $("#history").querySelectorAll("li[data-id]").forEach((li) =>
-    li.addEventListener("click", async () => { activeTab = "overview"; showBid(await (await fetch(`/api/bids/${li.dataset.id}`)).json()); loadHistory(); }));
+    li.addEventListener("click", async () => { activeTab = "overview"; showBid(await (await fetch(`api/bids/${li.dataset.id}`)).json()); loadHistory(); }));
 }
 
 // ---------- rendering helpers ----------
@@ -158,9 +158,9 @@ function showBid(bid) {
       ${bid.decision ? `<div class="meta">${decisionChip(bid.decision)}decided ${esc([bid.decision.decided_by && "by " + bid.decision.decided_by, bid.decision.decided_at?.slice(0, 10)].filter(Boolean).join(" on "))} in Teams${bid.decision.comments ? ": “" + esc(bid.decision.comments) + "”" : ""}</div>` : ""}
       ${runLine(bid)}
       <div class="actions">
-        <a class="btn inline primary" href="/api/bids/${esc(bid.id)}/excel">⬇ Excel tracker</a>
-        <a class="btn inline" href="/api/bids/${esc(bid.id)}/ics">📅 Add dates to calendar</a>
-        <a class="btn inline" href="/api/bids/${esc(bid.id)}/json">{ } JSON</a>
+        <a class="btn inline primary" href="api/bids/${esc(bid.id)}/excel">⬇ Excel tracker</a>
+        <a class="btn inline" href="api/bids/${esc(bid.id)}/ics">📅 Add dates to calendar</a>
+        <a class="btn inline" href="api/bids/${esc(bid.id)}/json">{ } JSON</a>
         <label class="btn inline" title="Add an addendum or follow-up email to this bid">＋ Add addendum<input id="addendum" type="file" multiple accept=".pdf,.eml,.txt" hidden></label>
       </div>
       ${versionsLine(bid)}
@@ -184,7 +184,7 @@ function showBid(bid) {
   $("#addendum").addEventListener("change", (e) => {
     const fd = new FormData();
     for (const f of e.target.files) fd.append("files", f);
-    process(fetch(`/api/bids/${encodeURIComponent(bid.id)}/addendum`, { method: "POST", body: fd }));
+    process(fetch(`api/bids/${encodeURIComponent(bid.id)}/addendum`, { method: "POST", body: fd }));
   });
   $("#result").querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => { activeTab = b.dataset.tab; showBid(current); }));
   $("#panel").innerHTML = PANELS[activeTab](s, prof);
@@ -258,7 +258,7 @@ function wireAsk() {
     box.innerHTML = `<div class="q">${esc(question)}</div><div class="muted">Thinking…</div>`;
     $("#answers").prepend(box);
     try {
-      const res = await fetch(`/api/bids/${current.id}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) });
+      const res = await fetch(`api/bids/${current.id}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail);
       box.innerHTML = `<div class="q">${esc(question)}</div><div>${data.parts.map((p) => esc(p.text).replace(/\n/g, "<br>") +
@@ -279,11 +279,11 @@ const SUGGEST = {
 };
 
 // ---------- boot ----------
-fetch("/api/status").then((r) => r.json()).then((st) => {
+fetch("api/status").then((r) => r.json()).then((st) => {
   $("#profile").innerHTML = (st.profiles || []).map((p) => `<option value="${esc(p.key)}" ${p.key === st.default_profile ? "selected" : ""}>${esc(p.name)}</option>`).join("");
   $("#status").textContent = st.offline ? "Offline mode (fixture)" : `Model: ${st.model}`;
   $("#sample").hidden = !st.has_samples;
 });
 loadHistory();
 const deep = location.hash.match(/bid=([a-f0-9]+)/);
-if (deep) fetch(`/api/bids/${deep[1]}`).then((r) => (r.ok ? r.json() : null)).then((b) => { if (b) { showBid(b); loadHistory(); } });
+if (deep) fetch(`api/bids/${deep[1]}`).then((r) => (r.ok ? r.json() : null)).then((b) => { if (b) { showBid(b); loadHistory(); } });
