@@ -117,7 +117,7 @@ def test_package_limit_counts_all_files(monkeypatch):
     from bid_intake import documents
     from bid_intake.documents import DocumentError, SourceDoc, check_package
 
-    monkeypatch.setattr(documents, "MAX_PACKAGE_BYTES", 1000)
+    monkeypatch.setattr(documents, "MAX_TOTAL_BYTES", 1000)
     small = SourceDoc(title="a.pdf", kind="pdf", data=b"x" * 600, pages=["p"])
     check_package([small])  # one file is fine
     with pytest.raises(DocumentError, match="in total"):
@@ -127,8 +127,10 @@ def test_package_limit_counts_all_files(monkeypatch):
 def test_page_limit_counts_all_files():
     from bid_intake.documents import DocumentError, SourceDoc, check_package
 
-    docs = [SourceDoc(title=f"{i}.pdf", kind="pdf", data=b"x", pages=["p"] * 400) for i in range(2)]
-    with pytest.raises(DocumentError, match="800 PDF pages"):
+    # 800 pages is over one request but under the package cap: read in batches, not rejected.
+    check_package([SourceDoc(title=f"{i}.pdf", kind="pdf", data=b"x", pages=["p"] * 400) for i in range(2)])
+    docs = [SourceDoc(title=f"{i}.pdf", kind="pdf", data=b"x", pages=["p"] * 700) for i in range(2)]
+    with pytest.raises(DocumentError, match="1400 PDF pages"):
         check_package(docs)
 
 

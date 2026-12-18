@@ -11,7 +11,7 @@ from typing import Any
 import anthropic
 from pydantic import ValidationError
 
-from . import profiles
+from . import batching, profiles
 from .documents import SourceDoc
 from .profiles import Profile
 from .schema import BidSummary
@@ -127,35 +127,29 @@ def _call(client: anthropic.Anthropic, messages: list, system: str = SYSTEM_PROM
     return message
 
 
-def extract_bid(
-    docs: list[SourceDoc], client: anthropic.Anthropic | None = None, profile: Profile | str | None = None
-) -> ExtractionResult:
-    if not docs:
-        raise ExtractionError("Add at least one document or some email text.")
-    client = client or make_client()
-    prof = profile if isinstance(profile, Profile) else profiles.get(profile)
+def _extract_once(
+    docs: list[SourceDoc], client: anthropic.Anthropic, prof: Profile, usage: dict, note: str = ""
+) -> tuple[BidSummary, str]:
+    """One extraction request (plus at most one repair turn). Adds token usage to `usage`."""
     system = system_prompt(prof)
-
     titles = "\n".join(f"- {d.title} ({'PDF, ' + str(len(d.pages)) + ' pages' if d.kind == 'pdf' else 'text'})" for d in docs)
     instructions = (
         f"Today's date is {dt.date.today().isoformat()}.\n"
-        f"The bid package contains these documents:\n{titles}\n\n"
+        f"The bid package contains these documents:\n{titles}\n\n{note}"
         "Produce the bid intake summary as JSON."
     )
     doc_blocks = [d.to_content_block() for d in docs]
     doc_blocks[-1]["cache_control"] = {"type": "ephemeral"}  # a repair turn re-reads docs from cache
     messages: list = [{"role": "user", "content": doc_blocks + [{"type": "text", "text": instructions}]}]
 
-    usage = dict.fromkeys(USAGE_FIELDS, 0)
     for attempt in range(2):
         message = _call(client, messages, system)
-        for k in USAGE_FIELDS:
-            usage[k] += getattr(message.usage, k, 0) or 0
+        _add_usage(usage, message)
         text = "".join(b.text for b in message.content if b.type == "text")
         try:
             summary = _parse_summary(text)
             summary.profile = prof.key
-            break
+            return summary, message.model
         except (ValueError, ValidationError) as exc:
             if attempt == 1:
                 raise ExtractionError(f"The model's summary did not match the expected format: {exc}") from exc
@@ -168,9 +162,70 @@ def extract_bid(
                     "Reply with the complete corrected JSON object only.",
                 },
             ]
+    raise AssertionError("unreachable")
 
+
+def _add_usage(usage: dict, message: Any) -> None:
+    for k in USAGE_FIELDS:
+        usage[k] += getattr(message.usage, k, 0) or 0
+
+
+RECONCILE = """\
+The bid package was too large for one request, so it was read in {n} parts. Below are the \
+summaries of the parts, already joined into one JSON object with obvious duplicates removed. \
+Turn it into one summary of the whole package:
+- Remove remaining duplicates (the same date, requirement or risk worded differently).
+- Where parts disagree, record a conflict and say which value is most likely current.
+- Write one executive_summary and one bid_fit for the whole package.
+- Keep every source exactly as given: the same document title, page and quote, character \
+for character. Do not add facts that are not in the parts.
+The emails and other text documents in the package are attached again for context.
+
+Joined summary:
+{merged}"""
+
+
+def _reconcile(
+    merged: BidSummary, texts: list[SourceDoc], n: int, client: anthropic.Anthropic, prof: Profile, usage: dict
+) -> BidSummary:
+    """One text-only call that merges the batch summaries; the mechanical merge if it fails."""
+    content = [d.to_content_block() for d in texts]
+    content.append({"type": "text", "text": RECONCILE.format(n=n, merged=merged.model_dump_json(exclude={"profile"}))})
+    try:
+        message = _call(client, [{"role": "user", "content": content}], system_prompt(prof))
+        _add_usage(usage, message)
+        summary = _parse_summary("".join(b.text for b in message.content if b.type == "text"))
+    except (ExtractionError, ValueError, ValidationError):
+        return merged
+    summary.profile = prof.key
+    return summary
+
+
+def extract_bid(
+    docs: list[SourceDoc], client: anthropic.Anthropic | None = None, profile: Profile | str | None = None
+) -> ExtractionResult:
+    if not docs:
+        raise ExtractionError("Add at least one document or some email text.")
+    client = client or make_client()
+    prof = profile if isinstance(profile, Profile) else profiles.get(profile)
+    usage = dict.fromkeys(USAGE_FIELDS, 0)
+
+    if not batching.needs_batching(docs):
+        summary, model = _extract_once(docs, client, prof, usage)
+    else:
+        batches = batching.plan_batches(docs)
+        parts = []
+        for i, batch in enumerate(batches, 1):
+            note = (f"This request is part {i} of {len(batches)} of a large package; the other parts are "
+                    "read separately. Summarize what is in these documents.\n\n")
+            part, model = _extract_once([p.doc for p in batch], client, prof, usage, note)
+            parts.append(batching.remap_refs(part, batch))
+        merged = batching.merge_summaries(parts)
+        summary = _reconcile(merged, [d for d in docs if d.kind != "pdf"], len(batches), client, prof, usage)
+
+    # Checked against the original documents, so pages refer to the files the user sent.
     counts = verify_summary(summary, docs)
-    return ExtractionResult(summary=summary, verification=counts, model=message.model, usage=usage)
+    return ExtractionResult(summary=summary, verification=counts, model=model, usage=usage)
 
 
 def ask_bid(
@@ -181,6 +236,11 @@ def ask_bid(
     The documents are cached (cache_control on the last document block), so
     follow-up questions on the same package reuse the cached prefix.
     """
+    if batching.needs_batching(docs):
+        raise ExtractionError(
+            f"Questions work on packages up to {batching.BATCH_PAGES} pages in one request; this one was "
+            "read in parts. Use the summary, or ask about a smaller set of documents."
+        )
     client = client or make_client()
     blocks = [d.to_content_block(citations=True) for d in docs]
     blocks[-1]["cache_control"] = {"type": "ephemeral"}

@@ -12,13 +12,17 @@ from dataclasses import dataclass, field
 
 from pypdf import PdfReader
 
-# Limits apply to the WHOLE request, not to one file. The first-party Claude API accepts
-# requests up to 128 MB and 600 PDF pages; other platforms (e.g. Azure) can be lower, so the
-# byte cap is configurable. PDFs travel base64-encoded (+33%), so raw bytes must stay well
-# under the request limit.
+# Per-request limits. The first-party Claude API accepts requests up to 128 MB and 600 PDF pages;
+# other platforms (e.g. Azure) can be lower, so the byte cap is configurable. PDFs travel
+# base64-encoded (+33%), so raw bytes must stay well under the request limit. A package over
+# these is read in batches (batching.py), not rejected.
 MAX_PACKAGE_BYTES = int(os.environ.get("BID_INTAKE_MAX_PACKAGE_MB", "90")) * 1024 * 1024
-MAX_PDF_BYTES = MAX_PACKAGE_BYTES
 MAX_PDF_PAGES = 600
+# Whole-package caps, read in batches. They bound the cost of one upload: at roughly 3-5k
+# tokens a page, 1,200 pages is about 5M input tokens.
+MAX_TOTAL_BYTES = int(os.environ.get("BID_INTAKE_MAX_TOTAL_MB", "400")) * 1024 * 1024
+MAX_TOTAL_PAGES = int(os.environ.get("BID_INTAKE_MAX_TOTAL_PAGES", "1200"))
+MAX_PDF_BYTES = MAX_TOTAL_BYTES
 # A PDF page with less extracted text than this is treated as scanned (an image of text, or a
 # drawing). Claude still reads it visually; only the automatic quote check cannot.
 SCANNED_PAGE_CHARS = 30
@@ -67,14 +71,14 @@ class DocumentError(ValueError):
 
 def load_pdf(title: str, data: bytes) -> SourceDoc:
     if len(data) > MAX_PDF_BYTES:
-        raise DocumentError(f"{title} is {len(data) / 1e6:.1f} MB; the limit is {MAX_PDF_BYTES / 1e6:.0f} MB per request.")
+        raise DocumentError(f"{title} is {len(data) / 1e6:.1f} MB; the limit is {MAX_PDF_BYTES / 1e6:.0f} MB.")
     try:
         reader = PdfReader(io.BytesIO(data))
         pages = [(p.extract_text() or "") for p in reader.pages]
     except Exception as exc:  # pypdf raises many error types for damaged files
         raise DocumentError(f"Could not read {title} as a PDF: {exc}") from exc
-    if len(pages) > MAX_PDF_PAGES:
-        raise DocumentError(f"{title} has {len(pages)} pages; the limit is {MAX_PDF_PAGES}.")
+    if len(pages) > MAX_TOTAL_PAGES:
+        raise DocumentError(f"{title} has {len(pages)} pages; the limit is {MAX_TOTAL_PAGES}.")
     return SourceDoc(title=title, kind="pdf", data=data, pages=pages, text="\n".join(pages))
 
 
@@ -93,20 +97,20 @@ def load_text(title: str, text: str) -> SourceDoc:
 
 
 def check_package(docs: list[SourceDoc]) -> None:
-    """Reject a package that would exceed the request limits as a whole.
+    """Reject a package over the whole-package caps, once, before any API call.
 
-    Each file can be under its own limit while the set of files is not, so this check runs
-    once on the full package before any API call.
+    Each file can be under its own limit while the set of files is not. Packages over the
+    per-request limits but under these caps are read in batches.
     """
     total_bytes = sum(len(d.data) if d.kind == "pdf" else len(d.text.encode()) for d in docs)
     total_pages = sum(len(d.pages) for d in docs if d.kind == "pdf")
-    if total_bytes > MAX_PACKAGE_BYTES:
+    if total_bytes > MAX_TOTAL_BYTES:
         raise DocumentError(
-            f"The package is {total_bytes / 1e6:.1f} MB; the limit is {MAX_PACKAGE_BYTES / 1e6:.0f} MB in total. "
+            f"The package is {total_bytes / 1e6:.1f} MB; the limit is {MAX_TOTAL_BYTES / 1e6:.0f} MB in total. "
             "Split it (for example, specs first, drawings separately)."
         )
-    if total_pages > MAX_PDF_PAGES:
-        raise DocumentError(f"The package has {total_pages} PDF pages; the limit is {MAX_PDF_PAGES} per request.")
+    if total_pages > MAX_TOTAL_PAGES:
+        raise DocumentError(f"The package has {total_pages} PDF pages; the limit is {MAX_TOTAL_PAGES} in total.")
 
 
 def load_upload(filename: str, data: bytes) -> SourceDoc:
