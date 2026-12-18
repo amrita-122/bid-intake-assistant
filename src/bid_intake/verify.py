@@ -73,6 +73,11 @@ def verify_ref(ref: SourceRef, docs: list[SourceDoc]) -> SourceRef:
     else:
         best_score = _match(ref.quote, doc.text)
 
+    if best_score < 0.5 and doc.is_scanned(ref.page):
+        # The quote is from a scanned page of an otherwise text PDF: Claude read the page image,
+        # but there is no text here to check it against. That is not the same as "not found".
+        ref.verification = "not_checkable"
+        return ref
     ref.verification = "verified" if best_score >= 0.9 else "partial" if best_score >= 0.5 else "unverified"
     return ref
 
@@ -82,4 +87,6 @@ def verify_summary(summary: BidSummary, docs: list[SourceDoc]) -> dict[str, int]
     for ref in summary.all_sources():
         verify_ref(ref, docs)
         counts[ref.verification] = counts.get(ref.verification, 0) + 1
+    # Pages the quote check cannot read, reported so a person knows what was taken on trust.
+    counts["scanned_pages"] = sum(len(d.scanned_pages) for d in docs)
     return counts

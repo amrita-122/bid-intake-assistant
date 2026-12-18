@@ -173,7 +173,9 @@ def review_reasons(s: BidSummary, verification: dict, flags: list[dict] | None =
     if verification.get("unverified"):
         reasons.append(f"{verification['unverified']} quote(s) not found in the source")
     if verification.get("not_checkable"):
-        reasons.append(f"{verification['not_checkable']} fact(s) from scanned pages")
+        scanned = verification.get("scanned_pages")
+        reasons.append(f"{verification['not_checkable']} fact(s) from scanned pages"
+                       + (f" ({scanned} page(s) read visually, not text-checked)" if scanned else ""))
     if s.conflicts:
         reasons.append(f"{len(s.conflicts)} conflict(s) between documents")
     if not _bid_due(s):

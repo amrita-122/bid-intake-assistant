@@ -170,7 +170,7 @@ function showBid(bid) {
       <div class="tile"><div class="label">${visitLabel}</div><div class="value">${esc(visit ? fmtDate(visit.date) : "None")}</div><div class="sub">${visit ? (visit.mandatory ? "Mandatory" : "Optional") : ""}</div></div>
       <div class="tile"><div class="label">${esc(prof.headline_label)}</div><div class="value ${(prof.headline || "").length > 14 ? "long" : ""}">${esc(prof.headline || "Not stated")}</div></div>
       <div class="tile"><div class="label">Bid fit</div><div class="value">${esc(s.bid_fit.score)}/5</div><div class="sub">${esc(prof.name)}</div></div>
-      <div class="tile"><div class="label">Quotes verified</div><div class="value">${esc(v.verified || 0)}/${esc(checked)}</div><div class="sub">${v.unverified ? `<span class="chip unverified">${esc(v.unverified)} need review</span>` : "all grounded"}${v.not_checkable ? ` · ${esc(v.not_checkable)} visual-only` : ""}</div></div>
+      <div class="tile"><div class="label">Quotes verified</div><div class="value">${esc(v.verified || 0)}/${esc(checked)}</div><div class="sub">${v.unverified ? `<span class="chip unverified">${esc(v.unverified)} need review</span>` : "all grounded"}${v.not_checkable ? ` · ${esc(v.not_checkable)} visual-only` : ""}${v.scanned_pages ? ` · ${esc(v.scanned_pages)} scanned page${v.scanned_pages === 1 ? "" : "s"} read visually` : ""}</div></div>
     </div>
     ${changesBanner(bid)}
     ${(bid.flags || []).length ? `<div class="banner warn"><h3>⚠ Text addressed to an AI found in the documents</h3>

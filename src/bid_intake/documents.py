@@ -19,6 +19,9 @@ from pypdf import PdfReader
 MAX_PACKAGE_BYTES = int(os.environ.get("BID_INTAKE_MAX_PACKAGE_MB", "90")) * 1024 * 1024
 MAX_PDF_BYTES = MAX_PACKAGE_BYTES
 MAX_PDF_PAGES = 600
+# A PDF page with less extracted text than this is treated as scanned (an image of text, or a
+# drawing). Claude still reads it visually; only the automatic quote check cannot.
+SCANNED_PAGE_CHARS = 30
 
 
 @dataclass
@@ -32,6 +35,16 @@ class SourceDoc:
     @property
     def has_text_layer(self) -> bool:
         return any(p.strip() for p in self.pages) if self.kind == "pdf" else bool(self.text.strip())
+
+    @property
+    def scanned_pages(self) -> list[int]:
+        """1-based numbers of PDF pages with (almost) no text layer."""
+        if self.kind != "pdf":
+            return []
+        return [i + 1 for i, p in enumerate(self.pages) if len(p.strip()) < SCANNED_PAGE_CHARS]
+
+    def is_scanned(self, page: int | None) -> bool:
+        return page is not None and page in self.scanned_pages
 
     def to_content_block(self, citations: bool = False) -> dict:
         if self.kind == "pdf":

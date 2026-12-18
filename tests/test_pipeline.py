@@ -322,3 +322,45 @@ def test_flow_accepts_attachments_as_json_string():
 
     e = FlowEmail.model_validate({"from": "a@b.c", "attachments": '[{"name": "x.pdf", "contentBytes": "eA=="}]'})
     assert e.sender == "a@b.c" and e.attachments[0].name == "x.pdf"
+
+
+def _mixed_pdf() -> bytes:
+    """Page 1 has a text layer; page 2 has none, like a scanned drawing sheet."""
+    from reportlab.pdfgen import canvas
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    c.drawString(72, 720, "Section 05 12 00 Structural Steel. Fabricator shall be certified to CSA W47.1 Division 2.")
+    c.showPage()
+    c.rect(72, 72, 400, 600)  # lines only, no text
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def test_mixed_pdf_scanned_page_is_not_checkable():
+    from bid_intake.documents import load_pdf
+    from bid_intake.schema import SourceRef
+    from bid_intake.verify import verify_ref
+
+    doc = load_pdf("Spec.pdf", _mixed_pdf())
+    assert doc.has_text_layer and doc.scanned_pages == [2] and doc.is_scanned(2)
+
+    text = SourceRef(document="Spec.pdf", page=1, quote="certified to CSA W47.1 Division 2")
+    drawing = SourceRef(document="Spec.pdf", page=2, quote="Grid line C beam W310x39")
+    invented = SourceRef(document="Spec.pdf", page=1, quote="Grid line C beam W310x39")
+    assert verify_ref(text, [doc]).verification == "verified"
+    assert verify_ref(drawing, [doc]).verification == "not_checkable"
+    # A missing quote attributed to a text page is still a failure, not a free pass.
+    assert verify_ref(invented, [doc]).verification == "unverified"
+
+
+def test_verification_counts_scanned_pages(summary):
+    from bid_intake.documents import load_pdf
+    from bid_intake.flow import review_reasons
+    from bid_intake.verify import verify_summary
+
+    counts = verify_summary(summary.model_copy(deep=True), [load_pdf("Spec.pdf", _mixed_pdf())])
+    assert counts["scanned_pages"] == 1
+    counts["not_checkable"] = 2
+    assert any("1 page(s) read visually" in r for r in review_reasons(summary, counts))
